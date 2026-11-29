@@ -23,7 +23,7 @@
 
 把飞书群聊接到 AI agent 引擎的自托管机器人平台。每个飞书机器人背后是一个完整的 agent 引擎——Claude Code（`@anthropic-ai/claude-agent-sdk` / Claude Code CLI），或指向 DeepSeek / MiniMax 官方 Anthropic 兼容端点的同一运行时——在各自独立的工作目录里拥有完整的工具权限：读写文件、跑命令、调 API、收发聊天附件。你在群里 @机器人说一句话，它就在你自己的 Mac 上替你干活，并把过程与产物以卡片形式实时回贴到群里。
 
-> **luckagent-wecom 分支**：本仓库 fork 自 [haoyan-yam/luckagent](https://github.com/haoyan-yam/luckagent)，在飞书之外增加了**企业微信（WeCom）智能机器人**支持——官方长连接通道，无需公网回调。配置见 [企业微信接入指南](docs/wecom.md)。
+> **luckagent-wecom 分支**：本仓库 fork 自 [haoyan-yam/luckagent](https://github.com/haoyan-yam/luckagent)，在飞书之外增加了**企业微信（WeCom）智能机器人**支持——官方长连接通道，无需公网回调。配置见 [企业微信接入指南](docs/wecom.md)。**第一次接手 / 部署，从 [交接文档](docs/HANDOFF.md) 开始。**
 
 > 本项目基于 [MetaBot](https://xvirobotics.com/metabot/) 构建（见文末[致谢与来源](#致谢与来源)）。
 
@@ -212,6 +212,7 @@ luckagent inbox poll            # CLI agent 收件箱
 | 文档 | 内容 |
 | --- | --- |
 | [飞书应用配置指南](docs/feishu-app-setup.md) | 在飞书开放平台建应用、配权限、订阅事件、发布上线的逐步引导 |
+| [交接文档（企业微信版从这里开始）](docs/HANDOFF.md) | 从零安装（macOS 一键 / Linux 手动）、接入企业微信、使用限制、运维、安全须知、和上游同步 |
 | [企业微信接入指南](docs/wecom.md) | 创建企业微信智能机器人（长连接）、`wecomBots` 配置、与飞书的行为差异和限制 |
 | [引擎配置](docs/engines.md) | Claude / DeepSeek / MiniMax 各引擎的认证路线、切换方式，以及在管理台改全局默认引擎与模型 |
 | [目录结构](docs/directory-layout.md) | 安装目录、每 bot 工作目录约定、⚠️ 归档目录与发送暂存目录的关键区别、状态目录与日志位置、清理归档的清单与飞书索引文件 |

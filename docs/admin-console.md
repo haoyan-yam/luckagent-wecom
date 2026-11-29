@@ -48,6 +48,28 @@ bot 的增删改查（读写 `bots.json`）：
 
 保存完同样需要重启生效。
 
+### 企业微信机器人
+
+「机器人管理」页的「新建企业微信机器人」按钮打开表单，填写：
+- 名称、BotID、Secret、工作目录。可以先点「测试连接」验证凭证。
+- 可选的访问控制：
+  - 允许使用的成员
+  - 仅群聊模式和单聊白名单
+  - 群里 @ 机器人时显示的名字
+
+允许使用的成员和单聊白名单可以按姓名、拼音搜索企业微信通讯录来选（需要 bot 已经在运行，并且文档能力已授权），也可以直接填 userid。保存后同样需要重启才生效。
+
+机器人列表里，企业微信 bot 有两个额外信息：
+- **状态**：长连接断开时显示「长连接断开」标签。
+- **文档能力**：显示 wecom-cli 是否已为这个 bot 授权，可以点「授权 / 重新授权」。授权用的是 bot 自己的 BotID / Secret，不会断开长连接。
+
+其他页面对企业微信 bot 的处理：
+- **定时任务**：目标会话从 bot 收到过消息的会话里选。
+- **清理归档 → 异常提醒**：可以选企业微信 bot 来发送，接收人填 userid 或群 chatid。
+- **群日报**：不支持企业微信 bot，平台读不到群历史。
+
+完整说明见 [企业微信接入指南](wecom.md)。
+
 ### 定时任务
 
 对应 `/api/schedule`：表格展示每个任务的类型（周期/一次性）、cron 表达式、时区、下次执行时间、状态（进行中/已暂停/待执行）；表格上方可按类型、bot、状态筛选（默认全部，各选项带计数）；点「标签 / 提示词」一栏打开任务详情——类型、状态、bot、目标会话（chat_id 可复制）、cron 与时区、下次 / 上次执行、创建时间，以及保留换行的完整提示词（可一键复制）；新建弹窗二选一（cron 表达式 或 延迟秒数）；周期任务可暂停/恢复，所有任务可取消。详见[定时任务](scheduling.md)。
@@ -216,6 +238,11 @@ ssh -L 9100:127.0.0.1:9100 you@server
 | `GET /admin/api/image-gen/probe` | 实时探测 Codex：是否安装、版本、`codex login status` 结果 |
 | `POST /admin/api/video-gen/tos-probe` | 用已保存的 TOS 配置上传一个小对象再删除，返回是否通过与原因 |
 | `POST /admin/api/feishu/test-connection` | 验证飞书凭证（传 `{appId, appSecret}` 或 `{botName}`） |
+| `POST /admin/api/wecom/test-connection` | 验证企业微信凭证（传 `{botId, secret}` 或 `{botName}`）。bot 在运行时直接返回它的长连接状态，不另开连接 |
+| `GET /admin/api/wecom/chats?bot=` | 企业微信 bot 收到过消息的会话 |
+| `GET /admin/api/wecom/cli-status` | wecom-cli 是否安装，以及各企业微信 bot 的授权状态 |
+| `POST /admin/api/wecom/cli-auth` | 传 `{botName}`，用该 bot 的凭证（重新）授权 wecom-cli |
+| `GET /admin/api/wecom/contacts?bot=&q=` | 通过该 bot 的 wecom-cli 按姓名、拼音搜索企业微信通讯录 |
 | `GET /admin/api/model-connections` | 连接列表（不含 Key）、全局默认、已保存 / 当前运行绑定、本机登录状态与旧配置来源 |
 | `POST /admin/api/model-connections`、`PUT /admin/api/model-connections/:id`、`DELETE /admin/api/model-connections/:id` | 新建、修改、删除连接；仍被引用时不能删除，保存需重启生效 |
 | `PUT /admin/api/model-connections/default` | 保存全局默认，传 `{connection: "连接 ID 或 local / legacy"}` |
