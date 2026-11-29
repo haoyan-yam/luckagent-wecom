@@ -144,19 +144,26 @@ export async function handleBotRoutes(
       jsonResponse(res, 400, { error: 'Missing required field: name' });
       return true;
     }
-    if (platform !== 'feishu') {
-      jsonResponse(res, 400, { error: 'platform must be "feishu"' });
+    if (platform !== 'feishu' && platform !== 'wecom') {
+      jsonResponse(res, 400, { error: 'platform must be "feishu" or "wecom"' });
       return true;
     }
 
-    const appId = body.feishuAppId as string;
-    const appSecret = body.feishuAppSecret as string;
+    const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+    const appId = str(body.feishuAppId);
+    const appSecret = str(body.feishuAppSecret);
+    const wecomBotId = str(body.wecomBotId);
+    const wecomSecret = str(body.wecomSecret);
     // Working directory defaults to <projects root>/<name> (LUCKAGENT_PROJECTS_DIR,
     // default ~/projects) — the create form no longer asks for it (edit mode
     // can still relocate explicitly).
     const workDirInput = (body.defaultWorkingDirectory as string) || defaultWorkDirFor(name);
-    if (!appId || !appSecret) {
+    if (platform === 'feishu' && (!appId || !appSecret)) {
       jsonResponse(res, 400, { error: 'Feishu bot requires: feishuAppId, feishuAppSecret' });
+      return true;
+    }
+    if (platform === 'wecom' && (!wecomBotId || !wecomSecret)) {
+      jsonResponse(res, 400, { error: 'WeCom bot requires: wecomBotId, wecomSecret' });
       return true;
     }
     // Chat attachments should land inside the workdir by convention
@@ -165,6 +172,20 @@ export async function handleBotRoutes(
     const downloadsDir = (typeof body.downloadsDir === 'string' && body.downloadsDir.trim())
       ? expandUserPath((body.downloadsDir as string).trim())
       : path.join(workDirExpanded, 'inputs');
+    const userList = (v: unknown) =>
+      Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean) : [];
+
+    const credentials: Record<string, unknown> = platform === 'feishu'
+      ? {
+        feishuAppId: appId, feishuAppSecret: appSecret,
+        ...(body.groupNoMention !== undefined ? { groupNoMention: body.groupNoMention } : {}),
+        ...(body.privateRequireMention !== undefined ? { privateRequireMention: body.privateRequireMention } : {}),
+      }
+      : {
+        wecomBotId, wecomSecret,
+        ...(str(body.wecomWsUrl) ? { wecomWsUrl: str(body.wecomWsUrl) } : {}),
+        ...(userList(body.allowUsers).length ? { allowUsers: userList(body.allowUsers) } : {}),
+      };
 
     const entry: Record<string, unknown> = {
       ...(body.modelConnection ? { modelConnection: body.modelConnection } : {}),
@@ -172,15 +193,14 @@ export async function handleBotRoutes(
       ...(body.engine ? { engine: body.engine } : {}),
       ...(body.deepseek ? { deepseek: body.deepseek } : {}),
       ...(body.minimax ? { minimax: body.minimax } : {}),
-      feishuAppId: appId, feishuAppSecret: appSecret, defaultWorkingDirectory: workDirInput,
+      ...credentials,
+      defaultWorkingDirectory: workDirInput,
       downloadsDir,
       ...(body.maxTurns ? { maxTurns: body.maxTurns } : {}),
       ...(body.maxBudgetUsd ? { maxBudgetUsd: body.maxBudgetUsd } : {}),
       ...(body.model ? { model: body.model } : {}),
       ...(body.groupOnly !== undefined ? { groupOnly: body.groupOnly } : {}),
-      ...(body.groupOnlyAllowUsers ? { groupOnlyAllowUsers: body.groupOnlyAllowUsers } : {}),
-      ...(body.groupNoMention !== undefined ? { groupNoMention: body.groupNoMention } : {}),
-      ...(body.privateRequireMention !== undefined ? { privateRequireMention: body.privateRequireMention } : {}),
+      ...(userList(body.groupOnlyAllowUsers).length ? { groupOnlyAllowUsers: userList(body.groupOnlyAllowUsers) } : {}),
       ...(body.budgetLimitDaily ? { budgetLimitDaily: body.budgetLimitDaily } : {}),
       ...(body.maxConcurrentTasks ? { maxConcurrentTasks: body.maxConcurrentTasks } : {}),
       ...(body.ttsVoice ? { ttsVoice: body.ttsVoice } : {}),
@@ -198,18 +218,16 @@ export async function handleBotRoutes(
       fs.mkdirSync(path.join(workDir, 'work'), { recursive: true });
       fs.mkdirSync(path.join(workDir, 'outputs'), { recursive: true });
 
-      addBot(botsConfigPath, 'feishu', entry as any);
+      if (platform === 'wecom') addBot(botsConfigPath, 'wecom', entry as any);
+      else addBot(botsConfigPath, 'feishu', entry as any);
       logger.info({ name, platform }, 'Bot added to config');
 
       let skillsWarning: string | undefined;
       if (body.installSkills) {
         try {
-        await installSkillsToWorkDir(workDir, logger, {
-          platform: 'feishu',
-          feishuAppId: appId,
-          feishuAppSecret: appSecret,
-          botName: name,
-        });
+        await installSkillsToWorkDir(workDir, logger, platform === 'feishu'
+          ? { platform: 'feishu', feishuAppId: appId, feishuAppSecret: appSecret, botName: name }
+          : { platform: 'wecom', botName: name });
         } catch (err: any) {
           // Best-effort: the bot entry is already valid — a skill-copy hiccup
           // must not fail creation and strand a half-created bots.json entry
@@ -322,7 +340,7 @@ export async function handleBotRoutes(
 }
 
 /** Secret-bearing keys in a bots.json entry (top-level and nested engine blocks). */
-const SECRET_KEYS = ['feishuAppSecret', 'apiKey'];
+const SECRET_KEYS = ['feishuAppSecret', 'wecomSecret', 'apiKey'];
 const MASK_PREFIX = '••••';
 
 /** Mask a secret to a "set + tail" hint; never return the full value. */

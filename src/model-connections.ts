@@ -1,4 +1,4 @@
-import type { BotConfigBase, BotsJsonNewFormat, FeishuBotJsonEntry } from './config.js';
+import { allBotJsonEntries, type BotConfigBase, type BotsJsonNewFormat, type FeishuBotJsonEntry } from './config.js';
 
 export const CONNECTION_PROVIDERS = ['lmuai', 'anthropic', 'deepseek', 'minimax', 'custom'] as const;
 export type ConnectionProvider = typeof CONNECTION_PROVIDERS[number];
@@ -69,7 +69,7 @@ export function applyModelConnection<T extends BotConfigBase>(
 }
 
 export function connectionUsers(cfg: BotsJsonNewFormat, id: string): string[] {
-  return (cfg.feishuBots || []).filter(b => selectedModelConnection(b, cfg) === id).map(b => b.name);
+  return allBotJsonEntries(cfg).filter(b => selectedModelConnection(b, cfg) === id).map(b => b.name);
 }
 
 export function parseModelConnection(body: Record<string, unknown>, id: string, previous?: ModelConnection): ModelConnection {

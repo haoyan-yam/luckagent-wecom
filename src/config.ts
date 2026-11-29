@@ -334,7 +334,7 @@ export interface FeishuBotJsonEntry extends EngineJsonFields {
 }
 
 /** Platform-agnostic fields shared by every bot JSON entry (Feishu, WeCom). */
-type CommonBotJsonFields = Omit<FeishuBotJsonEntry, 'feishuAppId' | 'feishuAppSecret' | 'groupNoMention' | 'privateRequireMention' | 'groupOnly' | 'groupOnlyAllowUsers'>;
+export type CommonBotJsonFields = Omit<FeishuBotJsonEntry, 'feishuAppId' | 'feishuAppSecret' | 'groupNoMention' | 'privateRequireMention' | 'groupOnly' | 'groupOnlyAllowUsers'>;
 
 function commonBotFromJson(entry: CommonBotJsonFields): BotConfigBase {
   return {
@@ -508,6 +508,22 @@ export interface BotsJsonNewFormat {
   wecomBots?: WecomBotJsonEntry[];
   peers?: PeerJsonEntry[];
   agentTeams?: AgentTeamConfig[];
+}
+
+export type BotPlatformName = 'feishu' | 'wecom';
+
+/** Platform of a bots.json entry (WeCom entries carry wecomBotId). */
+export function botEntryPlatform(entry: object): BotPlatformName {
+  return 'wecomBotId' in entry ? 'wecom' : 'feishu';
+}
+
+/**
+ * Every bot entry in bots.json across platforms (feishuBots first, then
+ * wecomBots). Use this — not `cfg.feishuBots` — wherever code only needs the
+ * platform-agnostic fields (name, workdir, engine, modelConnection, …).
+ */
+export function allBotJsonEntries(cfg: BotsJsonNewFormat): Array<FeishuBotJsonEntry | WecomBotJsonEntry> {
+  return [...(cfg.feishuBots || []), ...(cfg.wecomBots || [])];
 }
 
 export function loadAppConfig(): AppConfig {

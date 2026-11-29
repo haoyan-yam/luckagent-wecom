@@ -68,7 +68,8 @@ export default function GroupSummaryPage() {
   const [saving, setSaving] = useState(false);
 
   const { data: overview } = usePoll<Overview>(() => api.get('/admin/api/overview'), 30000);
-  const botNames = useMemo(() => (overview?.bots || []).map((b) => b.name), [overview]);
+  // 群日报靠读飞书群历史，企业微信 bot 读不到群消息，不参与
+  const botNames = useMemo(() => (overview?.bots || []).filter((b) => b.platform !== 'wecom').map((b) => b.name), [overview]);
   // overview 每 30s 轮询一次会产生新数组；用名单字符串做依赖，名单不变就不重拉飞书
   const botKey = botNames.join('\n');
 

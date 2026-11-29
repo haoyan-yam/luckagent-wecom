@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { expandUserPath } from '../config.js';
+import { allBotJsonEntries, expandUserPath } from '../config.js';
 import { readBotsConfig } from '../api/bots-config-writer.js';
 import { memoryDirCandidates, parseMemoryFrontmatter } from '../api/memory-view.js';
 
@@ -156,7 +156,7 @@ export function buildProtection(botsConfigPath?: string, now = Date.now()): Prot
   try {
     const cfgPath = botsConfigPath ?? (process.env.BOTS_CONFIG ? path.resolve(process.env.BOTS_CONFIG) : undefined);
     if (cfgPath) {
-      bots = (readBotsConfig(cfgPath).feishuBots || [])
+      bots = allBotJsonEntries(readBotsConfig(cfgPath))
         .filter((b) => b.defaultWorkingDirectory)
         .map((b) => ({ name: b.name, workDir: path.resolve(expandUserPath(b.defaultWorkingDirectory!)) }));
     }

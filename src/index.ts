@@ -1,4 +1,5 @@
 import * as https from 'node:https';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import * as lark from '@larksuiteoapi/node-sdk';
 import AiBot from '@wecom/aibot-node-sdk';
@@ -178,7 +179,7 @@ interface WecomBotHandle {
   bridge: MessageBridge;
   wsClient: InstanceType<typeof AiBot.WSClient>;
   config: WecomBotConfig;
-  sender: IMessageSender;
+  sender: WecomSenderAdapter;
 }
 
 /**
@@ -208,6 +209,7 @@ async function startWecomBot(botConfig: WecomBotConfig, logger: Logger, outbound
     ledger: outboundLedger,
     botName: botConfig.name,
     workDir: botConfig.claude.defaultWorkingDirectory,
+    chatsFile: path.join(process.env.SESSION_STORE_DIR || path.join(os.homedir(), '.luckagent'), 'wecom', `${botConfig.name}-chats.json`),
   });
   const bridge = new MessageBridge(botConfig, botLogger, sender, { outboundLedger });
 
@@ -354,6 +356,10 @@ async function main() {
       config: handle.config,
       bridge: handle.bridge,
       sender: handle.sender,
+      wecom: {
+        isConnected: () => handle.wsClient.isConnected,
+        knownChats: () => handle.sender.knownChats(),
+      },
     });
   }
 

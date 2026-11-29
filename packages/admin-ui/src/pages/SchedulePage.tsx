@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  AutoComplete,
   Button,
   Card,
   Descriptions,
@@ -21,7 +22,7 @@ import { PlusOutlined } from '@ant-design/icons';
 import { fmt } from '../lib/time';
 import { api } from '../api/client';
 import { usePoll } from '../hooks/usePoll';
-import type { Overview, ScheduleTask } from '../api/types';
+import type { Overview, ScheduleTask, WecomKnownChat } from '../api/types';
 
 type TypeFilter = ScheduleTask['type'] | 'all';
 
@@ -54,6 +55,20 @@ export default function SchedulePage() {
   );
   const { data: overview } = usePoll<Overview>(() => api.get('/admin/api/overview'), 30000);
   const botNames = (overview?.bots || []).map((b) => b.name);
+  const platformOf = (name?: string) => overview?.bots.find((b) => b.name === name)?.platform ?? 'feishu';
+
+  // 企业微信没有「列出机器人所在群」的接口：用 bot 收到过消息的会话作为候选
+  const selectedBot = Form.useWatch('botName', form);
+  const selectedPlatform = platformOf(selectedBot);
+  const [wecomChats, setWecomChats] = useState<WecomKnownChat[]>([]);
+  useEffect(() => {
+    setWecomChats([]);
+    if (!selectedBot || selectedPlatform !== 'wecom') return;
+    api
+      .get<{ chats: WecomKnownChat[] }>(`/admin/api/wecom/chats?bot=${encodeURIComponent(selectedBot)}`)
+      .then((r) => setWecomChats(r.chats))
+      .catch(() => setWecomChats([]));
+  }, [selectedBot, selectedPlatform]);
 
   const all: ScheduleTask[] = useMemo(
     () => [...(data?.recurringTasks || []), ...(data?.tasks || []).filter((t) => t.status === 'pending')],
@@ -299,9 +314,27 @@ export default function SchedulePage() {
           <Form.Item name="botName" label="Bot" rules={[{ required: true }]}>
             <Select options={botNames.map((n) => ({ value: n, label: n }))} showSearch placeholder="选择 bot" />
           </Form.Item>
-          <Form.Item name="chatId" label="目标会话 chatId" rules={[{ required: true }]} extra="飞书群 oc_ 开头；可在群里让 bot 告诉你，或从日志中获取">
-            <Input placeholder="oc_xxxxxxxx" />
-          </Form.Item>
+          {selectedPlatform === 'wecom' ? (
+            <Form.Item
+              name="chatId"
+              label="目标会话 chatId"
+              rules={[{ required: true }]}
+              extra="企业微信：群聊填群 chatid，单聊填对方 userid。下拉里是 bot 收到过消息的会话；单聊需对方先和 bot 聊过一次才能主动推送"
+            >
+              <AutoComplete
+                placeholder="选择或粘贴 chatid / userid"
+                options={wecomChats.map((c) => ({
+                  value: c.chatId,
+                  label: `${c.chatType === 'group' ? '群聊' : '单聊'} · ${c.chatId}（最近：${c.lastUserId}）`,
+                }))}
+                filterOption={(input, opt) => String(opt?.value ?? '').toLowerCase().includes(input.toLowerCase())}
+              />
+            </Form.Item>
+          ) : (
+            <Form.Item name="chatId" label="目标会话 chatId" rules={[{ required: true }]} extra="飞书群 oc_ 开头；可在群里让 bot 告诉你，或从日志中获取">
+              <Input placeholder="oc_xxxxxxxx" />
+            </Form.Item>
+          )}
           <Form.Item name="prompt" label="提示词" rules={[{ required: true }]}>
             <Input.TextArea rows={3} placeholder="到点后发给 bot 执行的内容" />
           </Form.Item>

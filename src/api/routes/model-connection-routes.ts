@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 import type * as http from 'node:http';
 import { readBotsConfig, writeBotsConfig } from '../bots-config-writer.js';
+import { allBotJsonEntries } from '../../config.js';
 import { botConnectionChoice, connectionUsers, parseModelConnection, validateConnectionSelection } from '../../model-connections.js';
 import { jsonResponse, parseJsonBody } from './helpers.js';
 import type { RouteContext } from './types.js';
@@ -53,7 +54,7 @@ export async function handleModelConnectionRoutes(ctx: RouteContext, req: http.I
         presets: MODEL_CONNECTION_PRESETS,
         legacyDefaultEngine: process.env.LUCKAGENT_ENGINE || 'claude',
         legacyConnections: legacyModelConnections(cfg).map(({ apiKey, ...c }) => ({ ...c, hasApiKey: !!apiKey, importedId: connections.find(saved => saved.importedFrom === c.source)?.id })),
-        legacyBots: (cfg.feishuBots || []).filter(b => botConnectionChoice(b) === 'legacy').map(b => b.name),
+        legacyBots: allBotJsonEntries(cfg).filter(b => botConnectionChoice(b) === 'legacy').map(b => b.name),
         defaultConnection: cfg.defaultModelConnection || 'legacy',
         connections: connections.map(({ apiKey, ...c }) => ({
           ...c,
@@ -62,7 +63,7 @@ export async function handleModelConnectionRoutes(ctx: RouteContext, req: http.I
           hasApiKey: !!apiKey, affectedBots: connectionUsers(cfg, c.id),
           runningBots: running?.filter(b => b.config.claude.connection && b.config.claude.connection !== 'local' && b.config.claude.connection.id === c.id).map(b => b.name) ?? null,
         })),
-        inheritedBots: (cfg.feishuBots || []).filter(b => botConnectionChoice(b) === 'inherit').map(b => b.name),
+        inheritedBots: allBotJsonEntries(cfg).filter(b => botConnectionChoice(b) === 'inherit').map(b => b.name),
       });
       return true;
     }
@@ -107,7 +108,7 @@ export async function handleModelConnectionRoutes(ctx: RouteContext, req: http.I
       if (method === 'PUT') {
         cfg.modelConnections = connections.map(c => c.id === connection.id ? parseModelConnection(body, c.id, c) : c);
       } else if (method === 'DELETE') {
-        if (cfg.defaultModelConnection === connection.id || cfg.feishuBots?.some(b => b.modelConnection === connection.id)) {
+        if (cfg.defaultModelConnection === connection.id || allBotJsonEntries(cfg).some(b => b.modelConnection === connection.id)) {
           throw new Error('此连接仍被全局默认或机器人引用，请先切换接入方式再删除');
         }
         cfg.modelConnections = connections.filter(c => c.id !== connection.id);

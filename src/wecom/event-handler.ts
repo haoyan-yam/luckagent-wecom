@@ -231,8 +231,12 @@ export function attachWecomHandlers(opts: {
   const { client, config, sender, logger, onMessage, onCardAction } = opts;
 
   client.on('message', (frame: WecomFrame) => {
-    const chatId = wecomChatId(frame.body ?? {});
-    if (chatId) sender.rememberInboundFrame(chatId, frame);
+    const body = frame.body ?? {};
+    const chatId = wecomChatId(body);
+    if (chatId) {
+      sender.rememberInboundFrame(chatId, frame);
+      if (body.from?.userid) sender.noteChat(chatId, body.chattype === 'group' ? 'group' : 'single', body.from.userid);
+    }
     parseWecomMessage(frame, config, sender, logger)
       .then((msg) => {
         if (msg) onMessage(msg);

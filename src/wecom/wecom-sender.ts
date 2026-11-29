@@ -97,6 +97,16 @@ interface QuestionHandle {
 
 type Handle = StreamHandle | PushHandle | QuestionHandle;
 
+/** A conversation this bot has received messages from (WeCom has no "list my chats" API). */
+export interface WecomKnownChat {
+  chatId: string;
+  chatType: 'group' | 'single';
+  lastUserId: string;
+  lastAt: number;
+}
+
+const MAX_KNOWN_CHATS = 200;
+
 interface MediaEntry {
   filePath: string;
   fileName: string;
@@ -142,14 +152,72 @@ export class WecomSenderAdapter implements IMessageSender {
   private readonly questionFrames = new Map<string, { frame: WecomFrame; ts: number }>();
   private readonly media = new Map<string, MediaEntry>();
   private readonly mediaDir: string;
+  private readonly chats = new Map<string, WecomKnownChat>();
+  private chatsSaveTimer: ReturnType<typeof setTimeout> | undefined;
   private seq = 0;
 
   constructor(
     private readonly client: WecomClientLike,
     private readonly logger: Logger,
-    private readonly opts: { ledger?: OutboundLedger; botName?: string; workDir?: string; mediaDir?: string; now?: () => number } = {},
+    private readonly opts: {
+      ledger?: OutboundLedger;
+      botName?: string;
+      workDir?: string;
+      mediaDir?: string;
+      /** JSON file persisting known chats across restarts. Unset = in-memory only. */
+      chatsFile?: string;
+      now?: () => number;
+    } = {},
   ) {
     this.mediaDir = opts.mediaDir ?? path.join(os.tmpdir(), `luckagent-wecom-media-${os.userInfo().username}`, opts.botName ?? 'bot');
+    this.loadChats();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Known chats (for the admin console's chat pickers)
+  // ---------------------------------------------------------------------------
+
+  private loadChats(): void {
+    if (!this.opts.chatsFile) return;
+    try {
+      const list = JSON.parse(fs.readFileSync(this.opts.chatsFile, 'utf8')) as WecomKnownChat[];
+      // File is most-recent-first; insert oldest first so Map order = recency.
+      for (const c of [...list].reverse()) if (c?.chatId) this.chats.set(c.chatId, c);
+    } catch {
+      /* missing or corrupt → start empty */
+    }
+  }
+
+  private scheduleSaveChats(): void {
+    const file = this.opts.chatsFile;
+    if (!file || this.chatsSaveTimer) return;
+    this.chatsSaveTimer = setTimeout(() => {
+      this.chatsSaveTimer = undefined;
+      try {
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, JSON.stringify(this.knownChats(), null, 2), { mode: 0o600 });
+      } catch (err: any) {
+        this.logger.debug({ err: err?.message }, '[wecom] saving known chats failed');
+      }
+    }, 2000);
+    this.chatsSaveTimer.unref?.();
+  }
+
+  /** Record that a message arrived in this conversation. */
+  noteChat(chatId: string, chatType: 'group' | 'single', userId: string): void {
+    this.chats.delete(chatId); // re-insert → most recent last
+    this.chats.set(chatId, { chatId, chatType, lastUserId: userId, lastAt: this.now() });
+    while (this.chats.size > MAX_KNOWN_CHATS) {
+      const oldest = this.chats.keys().next().value;
+      if (oldest === undefined) break;
+      this.chats.delete(oldest);
+    }
+    this.scheduleSaveChats();
+  }
+
+  /** Conversations seen so far, most recent first. */
+  knownChats(): WecomKnownChat[] {
+    return [...this.chats.values()].reverse(); // insertion order = recency (noteChat re-inserts)
   }
 
   private now(): number {

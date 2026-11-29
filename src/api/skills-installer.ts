@@ -6,8 +6,8 @@ import { spawn } from 'node:child_process';
 import type { Logger } from '../utils/logger.js';
 
 export interface InstallSkillsOptions {
-  /** Bot platform — feishu-only skills are skipped for other platforms. */
-  platform?: 'feishu';
+  /** Bot platform — feishu-only setup (lark-cli) is skipped for other platforms. */
+  platform?: 'feishu' | 'wecom';
   /** Feishu app credentials for lark-cli auto-config (feishu only). */
   feishuAppId?: string;
   feishuAppSecret?: string;
@@ -39,7 +39,7 @@ export async function installSkillsToWorkDir(workDir: string, logger: Logger, op
   const fills: Record<string, string> = {};
   if (options?.botName) fills['<bot名>'] = options.botName;
   if (options?.feishuAppId) fills['<profile>'] = resolveLarkProfileName(larkConfigPath, options.feishuAppId);
-  deployWorkspaceInstructions(workDir, logger, fills);
+  deployWorkspaceInstructions(workDir, logger, fills, options?.platform === 'wecom' ? 'CLAUDE-WECOM.md' : 'CLAUDE.md');
 }
 
 /**
@@ -139,13 +139,13 @@ export function resolveLarkProfileName(configPath: string, appId: string): strin
   }
 }
 
-function deployWorkspaceInstructions(workDir: string, logger: Logger, fills: Record<string, string> = {}): void {
+function deployWorkspaceInstructions(workDir: string, logger: Logger, fills: Record<string, string> = {}, template = 'CLAUDE.md'): void {
   const thisFile = url.fileURLToPath(import.meta.url);
   const thisDir = path.dirname(thisFile);
   const existingClaudeMd = path.join(workDir, 'CLAUDE.md');
   for (const candidate of [
-    path.join(thisDir, '..', 'workspace', 'CLAUDE.md'),
-    path.join(thisDir, '..', '..', 'src', 'workspace', 'CLAUDE.md'),
+    path.join(thisDir, '..', 'workspace', template),
+    path.join(thisDir, '..', '..', 'src', 'workspace', template),
   ]) {
     if (!fs.existsSync(candidate)) continue;
 

@@ -14,6 +14,13 @@ export interface RegisteredBot {
   sender: IMessageSender;
   /** Feishu SDK client (only for feishu platform bots). */
   feishuClient?: lark.Client;
+  /** WeCom runtime hooks (only for wecom platform bots). */
+  wecom?: {
+    /** Long-connection currently open and authenticated. */
+    isConnected(): boolean;
+    /** Conversations the bot has received messages from, most recent first. */
+    knownChats(): Array<{ chatId: string; chatType: 'group' | 'single'; lastUserId: string; lastAt: number }>;
+  };
 }
 
 /** Public DTO returned by list() — no secrets or internal refs. */
