@@ -132,17 +132,17 @@
 **方式 A · 一行命令（推荐，零前置依赖）**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/haoyan-yam/luckagent/main/scripts/get.sh | bash
+curl -fsSL https://raw.githubusercontent.com/haoyan-yam/luckagent-wecom/main/scripts/get.sh | bash
 ```
 
 只用 macOS 自带的 curl/tar/bash——全新机器（没有 Node、没有 git）也能直接跑。脚本把仓库取到 `~/luckagent` 后转交交互式 install.sh；重复执行安全（检测到现有安装会给升级指引）。想先看脚本内容：[scripts/get.sh](scripts/get.sh)。可用 `LUCKAGENT_DIR` / `LUCKAGENT_YES=1` 等环境变量定制，见脚本头部注释。
 
-> 机器上已有 Node 的话，`npx luckagent init` 效果相同。
+> 机器上已有 Node 的话，也可以用 `LUCKAGENT_REPO=https://github.com/haoyan-yam/luckagent-wecom.git npx luckagent init`，效果相同。**一定要带 `LUCKAGENT_REPO`**：npm 上的 `luckagent` 安装器默认拉的是原版仓库（没有企业微信支持）。
 
 **方式 B · git clone**
 
 ```bash
-git clone https://github.com/haoyan-yam/luckagent.git ~/luckagent
+git clone https://github.com/haoyan-yam/luckagent-wecom.git ~/luckagent
 cd ~/luckagent && bash install.sh
 ```
 
@@ -196,7 +196,7 @@ luckagent inbox poll            # CLI agent 收件箱
 | 安装方式 | 升级命令 |
 | --- | --- |
 | git 检出（git clone / 一行命令在有 git 的机器上） | `luckagent update`（git pull + 重装依赖 + 构建 + 同步技能 + 重启） |
-| 无 `.git` 的安装（一行命令在裸机上的 tarball 下载模式） | 同样 `luckagent update`：v0.7.22 起它会先把安装目录就地转成 git 检出（`.env`、`bots.json` 等本机文件不动），之后与 git 安装完全一样。v0.7.21 及更早的 CLI 还不会转换，第一次手动转一次：`cd ~/luckagent && git init -q && git remote add origin https://github.com/haoyan-yam/luckagent.git && git fetch --depth 1 origin main && git checkout -f -B main FETCH_HEAD && git branch -u origin/main`，再 `luckagent update` |
+| 无 `.git` 的安装（一行命令在裸机上的 tarball 下载模式） | 同样 `luckagent update`：v0.7.22 起它会先把安装目录就地转成 git 检出（`.env`、`bots.json` 等本机文件不动），之后与 git 安装完全一样。v0.7.21 及更早的 CLI 还不会转换，第一次手动转一次：`cd ~/luckagent && git init -q && git remote add origin https://github.com/haoyan-yam/luckagent-wecom.git && git fetch --depth 1 origin main && git checkout -f -B main FETCH_HEAD && git branch -u origin/main`，再 `luckagent update` |
 
 > 升级时留意：
 > - **v0.7.9 起的办公与媒体工具链**（LibreOffice / ffmpeg / poppler / 字体 / Python venv）只由 `install.sh` 安装，`luckagent update` 不会补装。老机器升级后重跑一次 `bash install.sh`（幂等，只装缺的），或先跑 `luckagent doctor` 看 `office_media_toolchain` 一项。

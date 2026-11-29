@@ -8,7 +8,7 @@
 #   bash install.sh --skip-net-check  # 跳过开头的网络检查（确认网络没问题时）
 #
 # 安装完成后：浏览器打开 http://localhost:9100/admin，用打印出的 API_SECRET 登录，
-# 走「飞书接入向导」创建第一个机器人。
+# 走「飞书接入向导」或「新建企业微信机器人」创建第一个机器人（企业微信见 docs/wecom.md）。
 
 set -euo pipefail
 
@@ -172,7 +172,8 @@ echo "    DeepSeek          无需装 CLI    （可选引擎；只要 API key，
 echo "  增强工具:"
 echo "    opencli           $(_mark opencli)    （网站自动化：抓取 / 搜索 155+ 网站、驱动浏览器；稍后询问并代装）"
 echo "    Google Chrome     $(_chrome_mark)    （opencli 驱动已登录的 Chrome 做浏览器自动化；需自行安装）"
-echo "    lark-cli          $(_mark lark-cli)    （必备，稍后自动安装）"
+echo "    lark-cli          $(_mark lark-cli)    （飞书 bot 必备，稍后自动安装）"
+echo "    wecom-cli         $(_mark wecom-cli)    （企业微信 bot 的文档/日程/会议能力，稍后自动安装）"
 echo "    Codex CLI         $(_mark codex)    （生图首选：有 ChatGPT 订阅即可，稍后询问并代装）"
 echo "  需要申请的 key（安装中可粘贴，也可之后编辑 .env）:"
 echo "    Claude API:  https://console.anthropic.com  → ANTHROPIC_API_KEY"
@@ -313,7 +314,7 @@ fi
 if [[ ! -f bots.json ]]; then
   printf '{\n  "feishuBots": []\n}\n' > bots.json
   chmod 600 bots.json
-  success "bots.json 已生成（空列表——用管理台「飞书接入向导」添加机器人）"
+  success "bots.json 已生成（空列表——用管理台「飞书接入向导」或「新建企业微信机器人」添加）"
 fi
 
 # ---- CLI 入口 ----
@@ -394,7 +395,7 @@ elif [[ ! -d "$FS_SKILL_DIR" ]] && command -v git &>/dev/null; then
   git clone --depth 1 https://github.com/zarazhangrui/frontend-slides "$FS_SKILL_DIR" 2>/dev/null     && success "frontend-slides 技能已安装"     || warn "frontend-slides 拉取失败（可选技能，不影响安装）。之后手动: git clone https://github.com/zarazhangrui/frontend-slides ~/.claude/skills/frontend-slides"
 fi
 
-# ---- lark-cli（必装：bot 操作飞书文档/表格/日历、群日报拉群消息都依赖它）----
+# ---- lark-cli（飞书 bot 必装：操作飞书文档/表格/日历、群日报拉群消息都依赖它）----
 LARK_CLI_TODO=""
 if [[ "$NO_SYSTEM" != "true" ]]; then
   if ! command -v lark-cli &>/dev/null; then
@@ -747,7 +748,9 @@ echo -e "${BOLD}🎉 安装完成！接下来：${NC}"
 echo ""
 echo "  1. 打开管理台:  http://localhost:${api_port:-9100}/admin"
 echo "     登录密钥（API_SECRET）: ${api_secret:-<见 .env>}"
-echo "  2. 在管理台点「飞书接入向导」，创建并保存第一个机器人，然后点「重启桥接」"
+echo "  2. 在管理台「机器人管理」创建第一个机器人，然后点「重启桥接」："
+echo "       飞书     → 点「飞书接入向导」"
+echo "       企业微信 → 点「新建企业微信机器人」，填智能机器人的 BotID / Secret（API 模式选长连接，详见 docs/wecom.md）"
 echo "     （机器人工作目录建在 ${BOTS_ROOT}/<机器人名>）"
 if [[ "${ENGINE_CHOICE:-claude}" == "minimax" ]]; then
   if grep -q "^MINIMAX_API_KEY=" .env 2>/dev/null; then
@@ -778,7 +781,7 @@ if [[ "$NO_SYSTEM" != "true" ]]; then
 fi
 echo ""
 if [[ -n "$LARK_CLI_TODO" ]]; then
-  echo -e "  ${RED}❗ 待办${NC}: lark-cli 未装齐（必备组件），请手动执行:"
+  echo -e "  ${RED}❗ 待办${NC}: lark-cli 未装齐（飞书 bot 必备），请手动执行:"
   echo "     $LARK_CLI_TODO"
   echo ""
 fi
