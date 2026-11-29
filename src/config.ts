@@ -182,6 +182,32 @@ export interface BotConfig extends BotConfigBase {
   groupOnlyAllowUsers?: string[];
 }
 
+/**
+ * WeCom (企业微信) 智能机器人 config. Uses the official long-connection
+ * WebSocket channel (wss://openws.work.weixin.qq.com) — no public callback URL
+ * needed, same deployment model as the Feishu WS long-connection.
+ * See docs/wecom.md.
+ */
+export interface WecomBotConfig extends BotConfigBase {
+  wecom: {
+    /** 智能机器人 BotID (企业微信管理后台 → 智能机器人 → API 模式 → 长连接). */
+    botId: string;
+    /** 智能机器人 Secret. */
+    secret: string;
+    /** Custom long-connection URL (私有化部署). Defaults to the SDK's public endpoint. */
+    wsUrl?: string;
+  };
+  /** When true, ignore single (1-on-1) chats; bot only works in group chats. */
+  groupOnly?: boolean;
+  /** userids allowed to single-chat even when groupOnly is on. */
+  groupOnlyAllowUsers?: string[];
+  /**
+   * When set, only these userids may talk to the bot (both single and group).
+   * Unset = everyone in the enterprise who can see the bot.
+   */
+  allowUsers?: string[];
+}
+
 export interface PeerConfig {
   name: string;
   url: string;
@@ -190,6 +216,8 @@ export interface PeerConfig {
 
 export interface AppConfig {
   feishuBots: BotConfig[];
+  /** WeCom (企业微信) 智能机器人 bots. */
+  wecomBots: WecomBotConfig[];
   /** Dedicated Feishu service app for wiki sync & doc reader (independent of chat bots). */
   feishuService?: {
     appId: string;
@@ -305,7 +333,10 @@ export interface FeishuBotJsonEntry extends EngineJsonFields {
   groupOnlyAllowUsers?: string[];
 }
 
-function feishuBotFromJson(entry: FeishuBotJsonEntry): BotConfig {
+/** Platform-agnostic fields shared by every bot JSON entry (Feishu, WeCom). */
+type CommonBotJsonFields = Omit<FeishuBotJsonEntry, 'feishuAppId' | 'feishuAppSecret' | 'groupNoMention' | 'privateRequireMention' | 'groupOnly' | 'groupOnlyAllowUsers'>;
+
+function commonBotFromJson(entry: CommonBotJsonFields): BotConfigBase {
   return {
     name: entry.name,
     ...(entry.description ? { description: entry.description } : {}),
@@ -317,18 +348,55 @@ function feishuBotFromJson(entry: FeishuBotJsonEntry): BotConfig {
     ...(entry.voiceReply ? { voiceReply: entry.voiceReply } : {}),
     ...(entry.visible !== undefined ? { visible: entry.visible } : {}),
     ...(entry.memoryPublic !== undefined ? { memoryPublic: entry.memoryPublic } : {}),
+    ...(entry.engine ? { engine: entry.engine } : {}),
+    ...(buildDeepseekConfig(entry.deepseek) ? { deepseek: buildDeepseekConfig(entry.deepseek) } : {}),
+    ...(buildMinimaxConfig(entry.minimax) ? { minimax: buildMinimaxConfig(entry.minimax) } : {}),
+    claude: buildClaudeConfig(entry),
+  };
+}
+
+function feishuBotFromJson(entry: FeishuBotJsonEntry): BotConfig {
+  return {
+    ...commonBotFromJson(entry),
     ...(entry.groupNoMention ? { groupNoMention: true } : {}),
     ...(entry.privateRequireMention ? { privateRequireMention: true } : {}),
     ...(entry.groupOnly ? { groupOnly: true } : {}),
     ...(entry.groupOnlyAllowUsers?.length ? { groupOnlyAllowUsers: entry.groupOnlyAllowUsers } : {}),
-    ...(entry.engine ? { engine: entry.engine } : {}),
-    ...(buildDeepseekConfig(entry.deepseek) ? { deepseek: buildDeepseekConfig(entry.deepseek) } : {}),
-    ...(buildMinimaxConfig(entry.minimax) ? { minimax: buildMinimaxConfig(entry.minimax) } : {}),
     feishu: {
       appId: entry.feishuAppId,
       appSecret: entry.feishuAppSecret,
     },
-    claude: buildClaudeConfig(entry),
+  };
+}
+
+// --- WeCom JSON entry (used in bots.json under `wecomBots`) ---
+
+export interface WecomBotJsonEntry extends CommonBotJsonFields {
+  /** 智能机器人 BotID. */
+  wecomBotId: string;
+  /** 智能机器人 Secret. */
+  wecomSecret: string;
+  /** Optional custom long-connection URL (私有化部署). */
+  wecomWsUrl?: string;
+  groupOnly?: boolean;
+  groupOnlyAllowUsers?: string[];
+  allowUsers?: string[];
+}
+
+export function wecomBotFromJson(entry: WecomBotJsonEntry): WecomBotConfig {
+  if (!entry.wecomBotId || !entry.wecomSecret) {
+    throw new Error(`WeCom bot "${entry.name}": wecomBotId and wecomSecret are required`);
+  }
+  return {
+    ...commonBotFromJson(entry),
+    ...(entry.groupOnly ? { groupOnly: true } : {}),
+    ...(entry.groupOnlyAllowUsers?.length ? { groupOnlyAllowUsers: entry.groupOnlyAllowUsers } : {}),
+    ...(entry.allowUsers?.length ? { allowUsers: entry.allowUsers } : {}),
+    wecom: {
+      botId: entry.wecomBotId,
+      secret: entry.wecomSecret,
+      ...(entry.wecomWsUrl ? { wsUrl: entry.wecomWsUrl } : {}),
+    },
   };
 }
 
@@ -406,6 +474,24 @@ function feishuBotFromEnv(): BotConfig {
   };
 }
 
+function wecomBotFromEnv(): WecomBotConfig {
+  const workDir = process.env.WECOM_DEFAULT_WORKING_DIRECTORY || required('CLAUDE_DEFAULT_WORKING_DIRECTORY');
+  const allowUsers = (process.env.WECOM_ALLOW_USERS || '').split(',').map((s) => s.trim()).filter(Boolean);
+  return {
+    ...commonBotFromJson({
+      name: process.env.WECOM_BOT_NAME || 'wecom',
+      defaultWorkingDirectory: workDir,
+      ...(process.env.LUCKAGENT_ENGINE ? { engine: process.env.LUCKAGENT_ENGINE as EngineName } : {}),
+    }),
+    ...(allowUsers.length ? { allowUsers } : {}),
+    wecom: {
+      botId: required('WECOM_BOT_ID'),
+      secret: required('WECOM_BOT_SECRET'),
+      ...(process.env.WECOM_WS_URL ? { wsUrl: process.env.WECOM_WS_URL } : {}),
+    },
+  };
+}
+
 // --- New bots.json format ---
 
 export interface PeerJsonEntry {
@@ -418,6 +504,8 @@ export interface BotsJsonNewFormat {
   modelConnections?: ModelConnection[];
   defaultModelConnection?: string;
   feishuBots?: FeishuBotJsonEntry[];
+  /** WeCom (企业微信) 智能机器人 bots. */
+  wecomBots?: WecomBotJsonEntry[];
   peers?: PeerJsonEntry[];
   agentTeams?: AgentTeamConfig[];
 }
@@ -426,6 +514,7 @@ export function loadAppConfig(): AppConfig {
   const botsConfigPath = process.env.BOTS_CONFIG;
 
   let feishuBots: BotConfig[] = [];
+  let wecomBots: WecomBotConfig[] = [];
   let agentTeams: AgentTeamConfig[] = [];
   let parsedConfig: unknown;
 
@@ -444,6 +533,9 @@ export function loadAppConfig(): AppConfig {
       if (cfg.feishuBots) {
         feishuBots = cfg.feishuBots.map(entry => applyModelConnection(feishuBotFromJson(entry), entry, cfg));
       }
+      if (cfg.wecomBots) {
+        wecomBots = cfg.wecomBots.map(entry => applyModelConnection(wecomBotFromJson(entry), entry, cfg));
+      }
       if (cfg.agentTeams) {
         agentTeams = cfg.agentTeams.map(normalizeAgentTeamConfig);
       }
@@ -455,11 +547,14 @@ export function loadAppConfig(): AppConfig {
     if (process.env.FEISHU_APP_ID) {
       feishuBots = [feishuBotFromEnv()];
     }
+    if (process.env.WECOM_BOT_ID) {
+      wecomBots = [wecomBotFromEnv()];
+    }
   }
   // First-run friendliness: an empty bot list is tolerated so the bridge (and
   // its admin console) can start before any Feishu credentials exist. Bots are
   // then added via the admin console and activated by a restart.
-  if (feishuBots.length === 0) {
+  if (feishuBots.length === 0 && wecomBots.length === 0) {
     console.warn('[config] No bot configured yet — starting with an empty bot list. Add bots via the admin console (or bots.json) and restart.');
   }
 
@@ -511,6 +606,7 @@ export function loadAppConfig(): AppConfig {
 
   return {
     feishuBots,
+    wecomBots,
     feishuService,
     log: {
       level: process.env.LOG_LEVEL || 'info',

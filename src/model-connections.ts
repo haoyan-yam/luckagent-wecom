@@ -1,4 +1,4 @@
-import type { BotConfig, BotsJsonNewFormat, FeishuBotJsonEntry } from './config.js';
+import type { BotConfigBase, BotsJsonNewFormat, FeishuBotJsonEntry } from './config.js';
 
 export const CONNECTION_PROVIDERS = ['lmuai', 'anthropic', 'deepseek', 'minimax', 'custom'] as const;
 export type ConnectionProvider = typeof CONNECTION_PROVIDERS[number];
@@ -38,7 +38,11 @@ export function modelConnectionEngine(connection: ModelConnection | 'local'): 'c
   return connection !== 'local' && (connection.provider === 'deepseek' || connection.provider === 'minimax') ? connection.provider : 'claude';
 }
 
-export function applyModelConnection(bot: BotConfig, entry: FeishuBotJsonEntry, cfg: BotsJsonNewFormat): BotConfig {
+export function applyModelConnection<T extends BotConfigBase>(
+  bot: T,
+  entry: Pick<FeishuBotJsonEntry, 'engine' | 'modelConnection' | 'backend' | 'model'>,
+  cfg: BotsJsonNewFormat,
+): T {
   const selected = selectedModelConnection(entry, cfg);
   if (selected === 'legacy') return bot;
   if (selected === 'local') {

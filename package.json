@@ -47,6 +47,7 @@
     "@anthropic-ai/sdk": "^0.100.0",
     "@larksuiteoapi/node-sdk": "^1.58.0",
     "@volcengine/openapi": "^1.36.0",
+    "@wecom/aibot-node-sdk": "^1.0.7",
     "@xterm/headless": "^6.0.0",
     "better-sqlite3": "^12.6.2",
     "cron-parser": "^5.5.0",

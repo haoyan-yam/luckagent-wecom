@@ -4,9 +4,11 @@ import { resolveEngineName, type EngineName } from '../engines/index.js';
 import type { MessageBridge } from '../bridge/message-bridge.js';
 import type { IMessageSender } from '../bridge/message-sender.interface.js';
 
+export type BotPlatform = 'feishu' | 'wecom';
+
 export interface RegisteredBot {
   name: string;
-  platform: 'feishu';
+  platform: BotPlatform;
   config: BotConfigBase;
   bridge: MessageBridge;
   sender: IMessageSender;
@@ -53,7 +55,7 @@ export class BotRegistry {
 
   get(name: string): RegisteredBot | undefined {
     // Try platform-qualified keys first
-    for (const prefix of ['feishu']) {
+    for (const prefix of ['feishu', 'wecom']) {
       const bot = this.bots.get(`${prefix}:${name}`);
       if (bot) return bot;
     }
@@ -72,7 +74,7 @@ export class BotRegistry {
 
   deregister(name: string): boolean {
     // Try all platform-qualified keys
-    for (const prefix of ['feishu']) {
+    for (const prefix of ['feishu', 'wecom']) {
       if (this.bots.delete(`${prefix}:${name}`)) return true;
     }
     return false;

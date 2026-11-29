@@ -1,0 +1,101 @@
+# 企业微信（WeCom）接入指南
+
+luckagent-wecom 在飞书之外支持**企业微信智能机器人**。它走企业微信官方的**长连接（WebSocket）通道**，用的是官方 SDK [`@wecom/aibot-node-sdk`](https://www.npmjs.com/package/@wecom/aibot-node-sdk)。和飞书长连接一样，**不需要公网 IP、域名或回调 URL**，bridge 跑在自己的 Mac 或内网机器上就能收发消息。
+
+同一个 bridge 进程可以同时跑飞书和企业微信的 bot。记忆、技能、Agent Bus、定时任务、管理台总览这些能力两边共用。
+
+## 1. 在企业微信后台创建智能机器人
+
+1. 用管理员身份登录 [企业微信管理后台](https://work.weixin.qq.com/wework_admin/frame)。
+2. 打开「应用管理 → 智能机器人」（部分版本在「应用管理 → AI 助手 / 智能机器人」），点「创建机器人」。
+3. 选 **API 模式**，连接方式选 **长连接**。
+4. 记下页面上的 **BotID** 和 **Secret**。
+5. 设置可见范围（哪些成员能单聊它），保存。
+6. 要在群里用：进群 → 群设置 → 添加群机器人 → 选这个智能机器人。
+
+> 私有化部署的企业：长连接地址以管理端显示的为准，填到 `wecomWsUrl`。
+
+## 2. 配置 bots.json
+
+在 `bots.json` 里加一个 `wecomBots` 数组，和 `feishuBots` 写在一起：
+
+```jsonc
+{
+  "feishuBots": [ /* 原有飞书 bot，不用动 */ ],
+  "wecomBots": [
+    {
+      "name": "wecom-assistant",           // 所有平台的 bot 名字不能重复
+      "description": "企业微信里的 Claude 助手",
+      "wecomBotId": "aibXXXXXXXXXXXX",
+      "wecomSecret": "your-bot-secret",
+      "defaultWorkingDirectory": "~/projects/wecom-assistant",
+      // 以下可选
+      "engine": "claude",                  // claude | deepseek | minimax，和飞书 bot 一样
+      "allowUsers": ["zhangsan", "lisi"],  // 只允许这些 userid 使用（不写就是可见范围内所有人）
+      "groupOnly": false,                  // true = 只在群里工作，单聊自动回提示
+      "groupOnlyAllowUsers": ["zhangsan"], // groupOnly 时仍可单聊的 userid
+      "wecomWsUrl": "wss://…"              // 私有化部署才需要
+    }
+  ]
+}
+```
+
+引擎（`engine` / `modelConnection` / `deepseek` / `minimax`）、预算、`maxTurns`、`voiceReply`、`visible`、`memoryPublic` 这些通用字段的写法和含义，都和飞书 bot 一样。
+
+改完 `luckagent restart`。日志里看到 `WeCom bot is running` 就说明认证成功了。
+
+### 单 bot 模式（不用 bots.json）
+
+```bash
+WECOM_BOT_ID=aibXXXXXXXX
+WECOM_BOT_SECRET=xxxx
+CLAUDE_DEFAULT_WORKING_DIRECTORY=/path/to/project   # 或 WECOM_DEFAULT_WORKING_DIRECTORY
+# WECOM_BOT_NAME=wecom        # 默认 wecom
+# WECOM_ALLOW_USERS=zhangsan,lisi
+# WECOM_WS_URL=wss://...
+```
+
+## 3. 使用
+
+- **单聊**：直接发消息。
+- **群聊**：@机器人 再说话。企业微信只会把 @机器人 的群消息推给 bot，所以这里不用配置 @ 规则。
+- 斜杠命令（`/reset`、`/stop`、`/help`、`/model`……）用法和飞书一样。
+- 能收：文本、语音（企业微信已经转成文字）、图片、文件、视频、图文混排，还有引用回复（被引用的内容会带进上下文）。
+- 能发：流式文本回复、图片、文件；语音要 AMR 格式，其他音频格式按文件发。
+
+## 4. 和飞书的行为差异
+
+企业微信智能机器人没有飞书那种可以反复编辑的互动卡片，所以对应关系是这样的：
+
+| 飞书 | 企业微信 |
+| --- | --- |
+| 流式卡片实时刷新 | 回复用户那条消息的**流式消息**（`stream`），原地刷新，完成时结束 |
+| 卡片里的工具调用进度 | 流式消息运行中显示最近 5 个工具调用，完成后只留最终答案 + 灰色统计行 |
+| AskUserQuestion 提问卡 | 单个问题、≤6 个选项时发**按钮交互模板卡片**，点按钮就是作答；多问题或多选时发文字列表。不管哪种，**直接回复数字也能作答** |
+| 定时任务 / 跨 bot 委派推送 | 没有可回复的用户消息时，先**主动推送**一条「正在处理」，完成后再推送最终结果（主动推送的消息不能编辑） |
+| 单条卡片 28k 字符 | 单条消息上限 20480 字节。超长答案在流式消息里截断，完整内容按 4000 字节分段补发 |
+
+还有几条限制：
+
+- **流式消息约 6 分钟必须结束**。超过 5 分钟的长任务，流式消息会先结束并提示「仍在处理」，最终结果作为新消息发出。
+- **附件链接 5 分钟失效**。收到附件时 bridge 会马上下载、解密到本地缓存（`$TMPDIR/luckagent-wecom-media-<user>/`，保留 6 小时），排队中的任务稍后开始也能拿到。
+- **上传大小**：图片 ≤10MB（png/jpg/gif），超了或者是其他格式就按文件发；文件 ≤20MB，超了 bridge 会提示发送失败。
+- 管理台的「机器人管理」页面现在只能**新增/编辑飞书 bot**。企业微信 bot 请直接改 `bots.json`。它们照常出现在总览、Agent Bus（`luckagent bots`）、定时任务里。
+- 群日报和清理归档提醒需要读飞书群消息或发飞书卡片，企业微信 bot 不支持。
+
+## 5. 排查
+
+| 现象 | 处理 |
+| --- | --- |
+| 日志 `WeCom authentication timed out` | BotID / Secret 填错，或者机器人没切到「API 模式 → 长连接」；检查网络能不能访问 `openws.work.weixin.qq.com` |
+| 单聊没反应 | 确认你在机器人的可见范围内；`allowUsers` 里写的是企业微信 **userid**（通讯录里的「账号」），不是姓名 |
+| 群里 @ 了没反应 | 确认机器人已经加进这个群 |
+| 定时任务的结果没送到单聊 | 主动推送要求用户至少和机器人单聊过一次 |
+
+## 实现位置
+
+- `src/wecom/wecom-sender.ts`：`IMessageSender` 的企业微信实现，负责流式回复、主动推送降级、模板卡片和媒体上传
+- `src/wecom/event-handler.ts`：回调帧转成 `IncomingMessage`，处理附件预下载、权限控制和按钮点击
+- `src/wecom/format.ts`：把 CardState 渲染成 markdown，以及按 UTF-8 字节截断、分段
+- `src/index.ts` 里的 `startWecomBot`：启动、认证、注册进 BotRegistry
+- `tests/wecom.test.ts`
