@@ -145,7 +145,7 @@ $ luckagent agents talk alice/research-bot "ping"
 → alice/research-bot @ proj:luckagent:1a2b3c4d
 ```
 
-Pass an explicit chatId when you want to share a thread across machines or with a non-CLI sender (Feishu, browser, etc.).
+Pass an explicit chatId when you want to share a thread across machines or with a non-CLI sender (Feishu, WeCom, browser, etc.).
 
 **Semantics:**
 - **Asynchronous.** The target bot receives the message in its own chat/session and processes the turn there. Its reply lands in the target bot's chat (not as the return value of this command).

@@ -13,8 +13,8 @@
 
 | 东西 | 说明 |
 | --- | --- |
-| 网络 | 目标机需联网（取代码、下载 Homebrew/node/npm 依赖、连飞书与模型 API），无需下载任何安装包。**国内网络必须开梯子，并切到虚拟网卡（TUN）模式**（推荐 Clash Verge）：普通「系统代理」模式只对浏览器生效，终端里的 curl / git / npm / brew 不走它，会卡在 Homebrew 下载上一直不动。安装脚本开头会先检查网络 |
-| 飞书账号 | 有权限在 [飞书开放平台](https://open.feishu.cn/app) 创建企业自建应用 |
+| 网络 | 目标机需联网（取代码、下载 Homebrew/node/npm 依赖、连飞书 / 企业微信与模型 API），无需下载任何安装包。**国内网络必须开梯子，并切到虚拟网卡（TUN）模式**（推荐 Clash Verge）：普通「系统代理」模式只对浏览器生效，终端里的 curl / git / npm / brew 不走它，会卡在 Homebrew 下载上一直不动。安装脚本开头会先检查网络 |
+| 企业微信或飞书 | 二选一或都要：企业微信**管理员**（在管理后台创建「智能机器人」，见 [docs/wecom.md](docs/wecom.md)）；飞书账号有权限在 [飞书开放平台](https://open.feishu.cn/app) 创建企业自建应用 |
 | Claude 认证 | 二选一：[Anthropic API Key](https://console.anthropic.com)，或 Claude Code 订阅账号（安装脚本可代装 CLI，登录需自己跑一次 `claude`） |
 | 生图与视频（可选） | 生图首选 ChatGPT 订阅（Plus / Pro / Team 等）：安装脚本代装 Codex CLI 并引导 `codex login`，无需 key。视频需要 [火山方舟](https://console.volcengine.com/ark) 的 ARK key（在控制台开通 Doubao-Seedance；同一把 key 开通 Doubao-Seedream 后也能生图）。想参考群里发的视频 / 音频，再准备一个火山对象存储 TOS 桶和只授权该桶的子用户 AK/SK |
 | DeepSeek / MiniMax 引擎（可选） | **无需装任何东西，只要一个 API key**（[DeepSeek](https://platform.deepseek.com) / [MiniMax](https://platform.minimaxi.com)）。详见 [docs/engines.md](docs/engines.md) |
@@ -63,7 +63,8 @@ bash install.sh
 | 生成 `bots.json` | 空列表——机器人稍后用管理台向导创建 | 无 |
 | 技能同步 | 内置技能装进全局目录；并从 GitHub 拉取 frontend-slides（HTML 演示文稿生成，第三方 MIT） | 无；拉取失败仅警告不影响安装 |
 | opencli（默认安装） | 询问是否安装网站自动化工具 opencli（回车 = 装，`npm i -g @jackwener/opencli` 最新版），装好即启用 opencli 技能；同时检查 Google Chrome——opencli 要驱动本机已登录的 Chrome，没装会提醒并列入结尾待办。`--yes` 按默认安装，`--no-system` 跳过 | 回车安装，或输 n 跳过 |
-| lark-cli（必装） | 自动安装飞书官方 CLI + 19 个 AI 技能（文档/表格/日历操作、群日报拉消息都依赖它） | 无；万一安装失败，结尾会打印待办命令 |
+| lark-cli（飞书 bot 必装） | 自动安装飞书官方 CLI + 19 个 AI 技能（飞书文档/表格/日历操作、群日报拉消息都依赖它） | 无；万一安装失败，结尾会打印待办命令 |
+| wecom-cli（企业微信 bot 用） | 自动安装企业微信官方 CLI + 15 个 `wecomcli-*` 技能（企业微信文档/表格/日程/会议/待办）。授权不用手动做：bridge 启动每个企业微信 bot 时用它的 BotID / Secret 自动完成 | 无；安装失败只警告，结尾打印待办命令 |
 | 生图与视频 | ① 有没有 ChatGPT 订阅：有就代装 Codex CLI（`@openai/codex` 最新版）并跑 `codex login`（打开浏览器授权）；② 火山方舟 key（视频必需，没用 Codex 时也用它生图；输入不回显）；③ 填了火山 key 再问要不要配 TOS（默认否），配了当场做一次上传 + 删除的连通测试。结果写进 `.env`，重跑时已配置的项跳过；`--yes` 只检测不代装 | 回答 y/n、浏览器里授权、粘贴 key；都可跳过，结尾分别打印生图 / 视频待办 |
 | 办公与媒体工具链（必装） | brew 安装 ffmpeg、poppler、LibreOffice、Noto Sans CJK SC 字体，并用 python@3.13 建 `~/.luckagent/venv` 装入 `requirements.txt`（python-pptx / openpyxl / Pillow / numpy / pandas / python-docx / lxml / matplotlib / xlsxwriter / PyMuPDF / edge-tts）——bot 产出 PPT/Excel/Word/PDF/图片/语音都靠它们 | 无；单项失败只警告，结尾打印待办命令 |
 | bot 工作区根目录 | 询问机器人工作目录放在哪（回车 = `~/projects`，即 `/Users/你/projects`）；之后每个机器人的工作目录建在 `<根目录>/<机器人名>`，并在根目录放一份共用规范 `CLAUDE.md`。写进 `.env` 的 `LUCKAGENT_PROJECTS_DIR`，重跑时沿用；目录不可写时回退默认 | 回车用默认，或输入绝对路径（`~` 与相对路径按家目录展开，可含空格） |
@@ -109,7 +110,11 @@ CLAUDE_EXECUTABLE_PATH=~/.local/bin/claude
 浏览器访问：**http://localhost:9100/admin**
 
 1. 用安装结尾打印的 **API_SECRET** 登录（忘了就 `grep API_SECRET ~/luckagent/.env`）
-2. 进「机器人管理」→ 点 **「飞书接入向导」**，向导会带你走完全部七步：
+2. 进「机器人管理」创建机器人：
+
+   **企业微信**：点 **「新建企业微信机器人」**，填名称、智能机器人的 **BotID / Secret**（企业微信管理后台 → 智能机器人，API 模式选「长连接」，详见 [docs/wecom.md](docs/wecom.md)），可点「测试连接」验证，保存。
+
+   **飞书**：点 **「飞书接入向导」**，向导会带你走完全部七步：
    - 在飞书开放平台创建企业自建应用
    - 复制 App ID / App Secret 回填，点 **「测试连接」** 验证凭证
    - 开启「机器人」能力
@@ -117,10 +122,10 @@ CLAUDE_EXECUTABLE_PATH=~/.local/bin/claude
    - 事件订阅选 **「长连接」**，添加事件 `im.message.receive_v1`
    - 创建版本并发布
    - 填机器人名称，保存（工作目录自动建在 `<工作区根目录>/<机器人名>`，默认 `~/projects/my-bot`）
-3. 点顶栏 **「重启桥接」**——约 5–10 秒后机器人上线
-4. 回到飞书：把机器人加进一个群（或直接私聊），**@它说句话**，收到回复即接入成功 🎉
+3. 点顶栏 **「重启桥接」**——约 5–10 秒后机器人上线（企业微信 bot 在列表里的「文档能力」应显示「已授权」）
+4. 回到企业微信 / 飞书：把机器人加进一个群（或直接单聊），**@它说句话**，收到回复即接入成功 🎉
 
-> 长连接事件订阅保存时要求「至少一个客户端在线」——如果保存报错，先完成向导并重启桥接，再回开放平台保存那一步。
+> 飞书：长连接事件订阅保存时要求「至少一个客户端在线」——如果保存报错，先完成向导并重启桥接，再回开放平台保存那一步。
 
 ---
 
@@ -155,7 +160,7 @@ luckagent doctor --json   # 本机体检（runtime/PM2/core/bots/voice/生图等
 ```
 
 - 管理台「系统总览」：桥接与 core 均绿色，机器人显示「运行中」
-- 飞书群里 @机器人 说话有回应
+- 企业微信 / 飞书群里 @机器人 说话有回应
 - （可选）`luckagent memory create "测试" "hello"` 然后 `luckagent memory search 测试` —— 验证 core 链路
 
 ---
@@ -168,7 +173,7 @@ luckagent doctor --json   # 本机体检（runtime/PM2/core/bots/voice/生图等
 | `~/projects/`（安装时可改，见 `.env` 的 `LUCKAGENT_PROJECTS_DIR`） | 各机器人的工作目录（`<bot>/inputs\|outputs\|work` + 共用规范 `CLAUDE.md`） |
 | `~/.luckagent/` | 运行状态（定时任务、会话、活动记录数据库）+ `venv/`（bot 用的 Python 与基础包） |
 | `~/.luckagent-core/` | core 数据（`token`、`data/central.db` 共享记忆库） |
-| `~/.claude/skills/` | 随装技能（luckagent / voice / lark-* / frontend-slides 等） |
+| `~/.claude/skills/` | 随装技能（luckagent / voice / lark-* / wecomcli-* / frontend-slides 等） |
 | `~/.local/bin/luckagent` | CLI 命令 |
 
 详细说明见 [docs/directory-layout.md](docs/directory-layout.md)。
@@ -217,8 +222,9 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
 - 连续输错会触发限流（HTTP 429），等 5 分钟再试
 
 **机器人显示「未运行/启动失败」**
-- 管理台里对该机器人点「测试连接」——凭证错误会直接给出飞书错误码
-- 常见原因：应用没发布版本、「机器人」能力没开、长连接事件没配
+- 管理台里对该机器人点「测试连接」——飞书凭证错误会直接给出飞书错误码；企业微信会提示认证失败或连接超时
+- 飞书常见原因：应用没发布版本、「机器人」能力没开、长连接事件没配
+- 企业微信常见原因：BotID / Secret 填错、智能机器人没切到「API 模式 → 长连接」、网络访问不了 `openws.work.weixin.qq.com`
 - `luckagent doctor --json` 里 `bots_config` 一项有逐 bot 诊断
 
 **终端里手工调飞书接口失败 / 循环重定向**

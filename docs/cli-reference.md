@@ -70,6 +70,7 @@ luckagent logs -n 200          # 先回放最近 200 行
 | `bots_config` | bots.json 可解析、各 bot 工作目录是否存在 |
 | `voice_defaults` | TTS 凭证是否配置 |
 | `lark_cli` | lark-cli 是否安装、是否至少有一个 bot 的 app profile |
+| `wecom_cli` | 只在配置了企业微信 bot 时检查：wecom-cli 是否安装、`wecomcli-*` 技能是否已同步、每个企业微信 bot 是否已授权 |
 | `opencli` | 网站自动化是否可用：opencli 是否安装（及版本）、Google Chrome 是否存在、opencli 技能是否已同步；装了 opencli 却没有 Chrome 会报 `chrome_missing` |
 | `video_gen` | 视频生成是否开通：有没有 `ARK_API_KEY`；TOS 是否配齐（缺 TOS 不算失败，只提示本地参考视频 / 音频不可用；只配了一半会报 `tos_partial`） |
 | `image_gen` | 生图后端是否可用：按 `IMAGE_GEN_PROVIDER` > Codex 已登录 > `ARK_API_KEY` 判定生效后端，列出 Codex 版本、登录状态与是否有 Seedream 兜底；检测到个人装的 `~/.claude/skills/codex-image-gen` 会提示与内置技能触发重叠 |
@@ -134,7 +135,7 @@ luckagent teams create <team> [--description 文本]
 luckagent teams delete <team>
 luckagent teams status <team> [--summary|--plain]
 luckagent teams start|stop <team>
-luckagent teams bind <team> <chatId> [--display]     # 绑定飞书群展示
+luckagent teams bind <team> <chatId> [--display]     # 绑定群展示
 luckagent teams watch <team> [--interval 秒] [--count n]
 
 # 成员

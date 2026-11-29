@@ -234,3 +234,11 @@ describe('WecomSenderAdapter.sendAlert', () => {
     expect(okClient.sendMessage).toHaveBeenCalledWith('u1', expect.objectContaining({ msgtype: 'markdown' }));
   });
 });
+
+describe('WecomSenderAdapter strips Feishu mention tags', () => {
+  it('does not leak <at user_id> markup into WeCom messages', async () => {
+    const client = { sendMessage: vi.fn().mockResolvedValue({}) } as any;
+    await new WecomSenderAdapter(client, logger, { mediaDir: dir }).sendText('g1', '<at user_id="u1"></at> 需要你选择一下 👆');
+    expect(client.sendMessage.mock.calls[0][1].markdown.content).toBe('需要你选择一下 👆');
+  });
+});

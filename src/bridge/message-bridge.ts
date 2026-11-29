@@ -2273,11 +2273,15 @@ export class MessageBridge {
     // 固定（会把首回合提问人冻结到整个长会话），且 prompt 注入天然覆盖
     // claude/deepseek 每一个回合。API 路径（runApiTask）不经过本函数。
     if (userId) {
+      const isWecom = 'wecom' in this.config;
       prompt =
         `<system-reminder>\n` +
-        `本条消息的发送者（提问人）open_id: ${userId}\n` +
-        `给提问人授予文档编辑权限、@ 提问人时直接用这个 open_id，无需用 lark-cli 翻聊天记录反查。` +
-        `涉及授权时仍须先校验该 open_id 在当前群成员名单内。\n` +
+        (isWecom
+          ? `本条消息的发送者（提问人）企业微信 userid: ${userId}\n` +
+            `给提问人授予企业微信文档权限时直接用这个 userid（wecom-cli），不要猜人。\n`
+          : `本条消息的发送者（提问人）open_id: ${userId}\n` +
+            `给提问人授予文档编辑权限、@ 提问人时直接用这个 open_id，无需用 lark-cli 翻聊天记录反查。` +
+            `涉及授权时仍须先校验该 open_id 在当前群成员名单内。\n`) +
         `</system-reminder>\n\n` +
         prompt;
     }
