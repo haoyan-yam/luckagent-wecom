@@ -26,6 +26,7 @@ import { MemoryClient } from './memory/memory-client.js';
 import { SessionRegistry } from './session/session-registry.js';
 import { WecomSenderAdapter, type WecomClientLike } from './wecom/wecom-sender.js';
 import { attachWecomHandlers } from './wecom/event-handler.js';
+import { ensureWecomCliForBot } from './wecom/wecom-cli.js';
 
 interface FeishuBotHandle {
   name: string;
@@ -243,6 +244,13 @@ async function startWecomBot(botConfig: WecomBotConfig, logger: Logger, outbound
   });
 
   botLogger.info({ defaultWorkingDirectory: botConfig.claude.defaultWorkingDirectory }, 'WeCom bot is running');
+
+  // Official wecom-cli (docs/calendar/meetings/…): per-bot config dir + auth.
+  // Background, best-effort — never delays or fails bot startup.
+  void ensureWecomCliForBot(
+    { name: botConfig.name, workDir: botConfig.claude.defaultWorkingDirectory, botId: botConfig.wecom.botId, secret: botConfig.wecom.secret },
+    botLogger,
+  ).catch((err) => botLogger.warn({ err: err?.message }, '[wecom-cli] setup failed'));
   return { name: botConfig.name, bridge, wsClient, config: botConfig, sender };
 }
 

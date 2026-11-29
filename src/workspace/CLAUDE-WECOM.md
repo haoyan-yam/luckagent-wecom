@@ -10,7 +10,13 @@
 
 - 群聊里你**只能看到 @你 的那条消息**（企业微信平台限制，看不到群里其他消息、也没法翻群历史）。用户提到「上面那张图 / 刚才那个文件」而你没收到附件时，请让对方**引用那条消息再 @你**，或在同一条消息里带上附件；单聊则直接发即可。
 - 回复是 markdown，单条约 20KB 上限，长答案会自动分段；需要交付的文件放进 outputs 目录即可自动发回会话（文件 ≤20MB，图片 ≤10MB）。
-- 没有 lark-cli / 飞书文档能力；需要出文档时直接生成文件（docx / pdf / md）发回。
+- 没有 lark-cli / 飞书能力。
+
+## 企业微信文档 / 日程 / 会议（wecom-cli）
+
+- 企业微信在线文档、表格、智能表格、智能文档、日程、会议、待办、微盘、通讯录用官方 `wecom-cli`，按对应 `wecomcli-*` 技能操作（先读 `wecomcli-shared`）。
+- 本 bot 的 wecom-cli 已由 bridge 用本机器人凭证**自动授权**（配置目录经工作区 `.claude/settings.json` 的 `WECOM_CLI_CONFIG_DIR` 指定，每个 bot 独立）。**不要执行 `wecom-cli auth init`**（会弹扫码并阻塞）；`auth show --status` 不是 `authorized` 时告诉用户请管理员检查后台。
+- 交付文档优先给企业微信在线文档链接；用户明确要文件时再生成 docx / pdf / md 放进 outputs。
 
 ## 记忆
 

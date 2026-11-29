@@ -17,6 +17,8 @@ import type { Logger } from '../utils/logger.js';
 import { decodeAnswerKey, type WecomFrame, type WecomSenderAdapter } from './wecom-sender.js';
 
 export interface WecomAccessConfig extends Pick<BotConfigBase, 'name'> {
+  /** Display names the bot is @-mentioned by (default: the bot name). Matched case-insensitively. */
+  mentionNames?: string[];
   groupOnly?: boolean;
   groupOnlyAllowUsers?: string[];
   allowUsers?: string[];
@@ -53,6 +55,26 @@ export function resetWecomDedupe(): void {
 /** Strip leading @mentions ("@机器人 帮我…" → "帮我…"). `\s` also covers the U+2005 WeCom puts after mentions. */
 export function stripLeadingMentions(text: string): string {
   return text.replace(/^(\s*@\S+\s+)+/u, '').trim();
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Remove @mentions of the bot itself anywhere in the text ("这个图片@Luckbot",
+ * "@Luckbot 看下"), case-insensitively. Mentions of other people are kept —
+ * they can carry meaning ("@张三 的方案").
+ */
+export function stripBotMentions(text: string, names: string[]): string {
+  let out = text;
+  for (const name of names.map((n) => n.trim()).filter(Boolean)) {
+    // Not preceded by ASCII word chars (emails: a@luckbot.com) — CJK text right
+    // before the @ is fine ("这个图片@Luckbot"); not followed by more name/domain.
+    const re = new RegExp(`(?<![A-Za-z0-9._%+-])@${escapeRegExp(name)}(?![\\p{L}\\p{N}_-]|\\.[A-Za-z0-9])\\s*`, 'giu');
+    out = out.replace(re, ' ');
+  }
+  return out.replace(/[ \t]{2,}/g, ' ').trim();
 }
 
 /** Conversation id: group chatid, or the sender's userid for single chats. */
@@ -156,7 +178,7 @@ export async function parseWecomMessage(
       return undefined;
   }
 
-  text = stripLeadingMentions(text);
+  text = stripLeadingMentions(stripBotMentions(text, config.mentionNames?.length ? config.mentionNames : [config.name]));
 
   const quote = quoteToText(body.quote);
   if (quote.text) {

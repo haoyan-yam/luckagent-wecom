@@ -206,6 +206,8 @@ export interface WecomBotConfig extends BotConfigBase {
    * Unset = everyone in the enterprise who can see the bot.
    */
   allowUsers?: string[];
+  /** Display names the bot is @-mentioned by in groups (default: the bot name). */
+  mentionNames?: string[];
 }
 
 export interface PeerConfig {
@@ -381,6 +383,8 @@ export interface WecomBotJsonEntry extends CommonBotJsonFields {
   groupOnly?: boolean;
   groupOnlyAllowUsers?: string[];
   allowUsers?: string[];
+  /** Display names the bot is @-mentioned by (default: name). */
+  wecomMentionNames?: string[];
 }
 
 export function wecomBotFromJson(entry: WecomBotJsonEntry): WecomBotConfig {
@@ -392,6 +396,7 @@ export function wecomBotFromJson(entry: WecomBotJsonEntry): WecomBotConfig {
     ...(entry.groupOnly ? { groupOnly: true } : {}),
     ...(entry.groupOnlyAllowUsers?.length ? { groupOnlyAllowUsers: entry.groupOnlyAllowUsers } : {}),
     ...(entry.allowUsers?.length ? { allowUsers: entry.allowUsers } : {}),
+    ...(entry.wecomMentionNames?.length ? { mentionNames: entry.wecomMentionNames } : {}),
     wecom: {
       botId: entry.wecomBotId,
       secret: entry.wecomSecret,
