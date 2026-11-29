@@ -1,7 +1,8 @@
 import * as https from 'node:https';
 import * as path from 'node:path';
 import * as lark from '@larksuiteoapi/node-sdk';
-import { loadAppConfig, type BotConfig } from './config.js';
+import AiBot from '@wecom/aibot-node-sdk';
+import { loadAppConfig, type BotConfig, type WecomBotConfig } from './config.js';
 import { createLogger, type Logger } from './utils/logger.js';
 import { backfillMissedMessages } from './feishu/backfill.js';
 import { createEventDispatcher, createReceiveHandler } from './feishu/event-handler.js';
@@ -22,6 +23,8 @@ import { DocSync } from './sync/doc-sync.js';
 import { MemoryClient } from './memory/memory-client.js';
 
 import { SessionRegistry } from './session/session-registry.js';
+import { WecomSenderAdapter, type WecomClientLike } from './wecom/wecom-sender.js';
+import { attachWecomHandlers } from './wecom/event-handler.js';
 
 interface FeishuBotHandle {
   name: string;
@@ -170,6 +173,77 @@ async function startFeishuBot(botConfig: BotConfig, logger: Logger, localAgent?:
   return { name: botConfig.name, bridge, wsClient, config: botConfig, sender, feishuClient: client };
 }
 
+interface WecomBotHandle {
+  name: string;
+  bridge: MessageBridge;
+  wsClient: InstanceType<typeof AiBot.WSClient>;
+  config: WecomBotConfig;
+  sender: IMessageSender;
+}
+
+/**
+ * Start one WeCom (企业微信) 智能机器人 over the official long-connection
+ * WebSocket (no public callback URL needed). Resolves once authenticated, or
+ * rejects after 30 s so startBotsSafely can log it and move on.
+ */
+async function startWecomBot(botConfig: WecomBotConfig, logger: Logger, outboundLedger?: OutboundLedger): Promise<WecomBotHandle> {
+  const botLogger = logger.child({ bot: botConfig.name, platform: 'wecom' });
+  botLogger.info('Starting WeCom bot...');
+
+  const sdkLogger = {
+    debug: (m: string, ...a: unknown[]) => botLogger.debug({ args: a.length ? a : undefined }, `[wecom-sdk] ${m}`),
+    info: (m: string, ...a: unknown[]) => botLogger.debug({ args: a.length ? a : undefined }, `[wecom-sdk] ${m}`),
+    warn: (m: string, ...a: unknown[]) => botLogger.warn({ args: a.length ? a : undefined }, `[wecom-sdk] ${m}`),
+    error: (m: string, ...a: unknown[]) => botLogger.error({ args: a.length ? a : undefined }, `[wecom-sdk] ${m}`),
+  };
+  const wsClient = new AiBot.WSClient({
+    botId: botConfig.wecom.botId,
+    secret: botConfig.wecom.secret,
+    maxReconnectAttempts: -1,
+    logger: sdkLogger,
+    ...(botConfig.wecom.wsUrl ? { wsUrl: botConfig.wecom.wsUrl } : {}),
+  });
+
+  const sender = new WecomSenderAdapter(wsClient as unknown as WecomClientLike, botLogger, {
+    ledger: outboundLedger,
+    botName: botConfig.name,
+    workDir: botConfig.claude.defaultWorkingDirectory,
+  });
+  const bridge = new MessageBridge(botConfig, botLogger, sender, { outboundLedger });
+
+  attachWecomHandlers({
+    client: wsClient,
+    config: botConfig,
+    sender,
+    logger: botLogger,
+    onMessage: (msg) => {
+      bridge.handleMessage(msg).catch((err) => botLogger.error({ err, msg }, 'Unhandled error in message bridge'));
+    },
+    onCardAction: (event) => {
+      bridge.handleCardAction(event).catch((err) => botLogger.error({ err, event }, 'Unhandled error in card action handler'));
+    },
+  });
+
+  wsClient.on('disconnected', (reason: string) => botLogger.warn({ reason }, '[wecom] connection lost'));
+  wsClient.on('reconnecting', (attempt: number) => botLogger.info({ attempt }, '[wecom] reconnecting'));
+  wsClient.on('error', (err: Error) => botLogger.error({ err: err?.message ?? err }, '[wecom] client error'));
+
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      wsClient.disconnect();
+      reject(new Error('WeCom authentication timed out (30s) — check wecomBotId / wecomSecret and network'));
+    }, 30_000);
+    wsClient.once('authenticated', () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    wsClient.connect();
+  });
+
+  botLogger.info({ defaultWorkingDirectory: botConfig.claude.defaultWorkingDirectory }, 'WeCom bot is running');
+  return { name: botConfig.name, bridge, wsClient, config: botConfig, sender };
+}
+
 /**
  * Filter the loaded bot set by env so a SECOND luckagent instance can run just
  * one bot (e.g. to dogfood the PTY backend) without disturbing production:
@@ -192,14 +266,15 @@ function applyBotFilter(appConfig: ReturnType<typeof loadAppConfig>, logger: Log
     if (exclude.has(name)) return false;
     return true;
   };
-  const before = { feishu: appConfig.feishuBots.length };
+  const before = { feishu: appConfig.feishuBots.length, wecom: appConfig.wecomBots.length };
   appConfig.feishuBots = appConfig.feishuBots.filter((b) => keep(b.name));
+  appConfig.wecomBots = appConfig.wecomBots.filter((b) => keep(b.name));
   logger.info(
     {
       only: [...only],
       exclude: [...exclude],
       before,
-      after: { feishu: appConfig.feishuBots.length },
+      after: { feishu: appConfig.feishuBots.length, wecom: appConfig.wecomBots.length },
     },
     'Bot filter applied (LUCKAGENT_ONLY_BOTS / LUCKAGENT_EXCLUDE_BOTS)',
   );
@@ -216,7 +291,18 @@ async function main() {
   loadRestartBreadcrumb();
 
   const feishuCount = appConfig.feishuBots.length;
-  logger.info({ feishuBots: feishuCount }, 'Starting Luckagent bridge...');
+  const wecomCount = appConfig.wecomBots.length;
+  logger.info({ feishuBots: feishuCount, wecomBots: wecomCount }, 'Starting Luckagent bridge...');
+
+  // Bot names are the address on the agent bus / API / scheduler, so they must
+  // be unique across platforms.
+  {
+    const seen = new Set<string>();
+    for (const name of [...appConfig.feishuBots, ...appConfig.wecomBots].map((b) => b.name)) {
+      if (seen.has(name)) throw new Error(`Duplicate bot name "${name}" across feishuBots/wecomBots — names must be unique`);
+      seen.add(name);
+    }
+  }
 
   // Create bot registry
   const registry = new BotRegistry();
@@ -240,6 +326,15 @@ async function main() {
     )
     : [];
 
+  const wecomHandles = wecomCount > 0
+    ? await startBotsSafely(
+      appConfig.wecomBots,
+      (bot) => startWecomBot(bot, logger, outboundLedger),
+      logger,
+      'wecom',
+    )
+    : [];
+
   // Register all bots in the registry
   for (const handle of feishuHandles) {
     registry.register({
@@ -252,7 +347,17 @@ async function main() {
     });
   }
 
-  const allNames = feishuHandles.map((h) => h.name);
+  for (const handle of wecomHandles) {
+    registry.register({
+      name: handle.name,
+      platform: 'wecom',
+      config: handle.config,
+      bridge: handle.bridge,
+      sender: handle.sender,
+    });
+  }
+
+  const allNames = [...feishuHandles, ...wecomHandles].map((h) => h.name);
   logger.info({ bots: allNames }, 'All bots started');
 
   // Create task scheduler
@@ -265,7 +370,7 @@ async function main() {
   // on the first poll tick. The local bot list is the full set of bots
   // configured in bots.json; visibility (per bot) is passed through to the
   // bulk-register call so `visible:false` rows are hidden in the registry.
-  const localBotsForRegistry = appConfig.feishuBots.map((b) => ({ name: b.name, visible: b.visible, memoryPublic: b.memoryPublic }));
+  const localBotsForRegistry = [...appConfig.feishuBots, ...appConfig.wecomBots].map((b) => ({ name: b.name, visible: b.visible, memoryPublic: b.memoryPublic }));
   let peerManager: PeerManager | undefined;
   if (
     appConfig.peers.length > 0 ||
@@ -373,6 +478,10 @@ async function main() {
     for (const handle of feishuHandles) {
       teardowns.push(handle.bridge.destroyAsync());
     }
+    for (const handle of wecomHandles) {
+      handle.wsClient.disconnect();
+      teardowns.push(handle.bridge.destroyAsync());
+    }
     // Cap teardown wait so a hung executor can't block exit indefinitely
     await Promise.race([
       Promise.allSettled(teardowns),
@@ -389,7 +498,7 @@ async function startBotsSafely<TConfig extends BotConfigBase, THandle>(
   bots: TConfig[],
   starter: (bot: TConfig) => Promise<THandle>,
   logger: Logger,
-  platform: 'feishu',
+  platform: 'feishu' | 'wecom',
 ): Promise<THandle[]> {
   const results = await Promise.allSettled(bots.map((bot) => starter(bot)));
   const handles: THandle[] = [];

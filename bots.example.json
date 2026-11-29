@@ -45,6 +45,18 @@
       }
     }
   ],
+  "wecomBots": [
+    {
+      "name": "wecom-assistant",
+      "description": "企业微信智能机器人（长连接模式，见 docs/wecom.md）",
+      "wecomBotId": "aibxxxxxxxx",
+      "wecomSecret": "wecom-secret",
+      "defaultWorkingDirectory": "/home/user/wecom-assistant",
+      "allowUsers": [
+        "zhangsan"
+      ]
+    }
+  ],
   "peers": [
     {
       "name": "alice",
