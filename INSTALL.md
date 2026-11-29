@@ -7,6 +7,8 @@
 
 ---
 
+> 企业微信版：完整的上手、使用限制、运维与 Linux 手动安装步骤见 [docs/HANDOFF.md](docs/HANDOFF.md)；企业微信机器人的创建与配置见 [docs/wecom.md](docs/wecom.md)。
+
 ## 0. 你需要准备的
 
 | 东西 | 说明 |
