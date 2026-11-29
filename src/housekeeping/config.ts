@@ -36,10 +36,13 @@ export interface HousekeepingRule {
   keepLatestPerSeries?: boolean;
 }
 
-/** Who gets the notice: a person by private message (open_id), or a chat (group or existing p2p chat_id). */
+/**
+ * Who gets the notice: a person by private message, or a chat.
+ * Feishu: open_id (`ou_…`) / chat_id (`oc_…`). WeCom: userid / group chatid.
+ */
 export interface AlertRecipient {
   type: 'user' | 'chat';
-  /** `ou_…` for a user, `oc_…` for a chat. */
+  /** Feishu `ou_…` / `oc_…`; WeCom userid / chatid. */
   id: string;
   /** Display name, for the admin page only. */
   name?: string;
@@ -50,6 +53,8 @@ export interface AlertConfig {
   enabled: boolean;
   /** Bot (from bots.json) whose identity sends the notice. */
   bot: string;
+  /** Platform of `bot` — decides recipient id format and how the notice is sent. Default feishu. */
+  platform?: 'feishu' | 'wecom';
   recipients: AlertRecipient[];
   /** Warn when free space on the home volume drops below this many GB. */
   minFreeGB: number;
@@ -256,19 +261,25 @@ export function validateConfig(
   const a = (o.alert ?? {}) as Record<string, unknown>;
   const rawRecipients: unknown[] = Array.isArray(a.recipients) ? a.recipients : typeof a.chatId === 'string' && a.chatId ? [{ type: 'chat', id: a.chatId }] : [];
   const recipients: AlertRecipient[] = [];
+  const wecom = a.platform === 'wecom';
   for (const r of rawRecipients) {
     const x = (r ?? {}) as Record<string, unknown>;
     const id = typeof x.id === 'string' ? x.id.trim() : '';
     const type = x.type === 'user' ? 'user' : 'chat';
     if (!id) continue;
-    if (type === 'user' && !/^ou_\w+$/.test(id)) return { ok: false, error: `提醒接收人 ${id} 不是有效的 open_id（以 ou_ 开头）` };
-    if (type === 'chat' && !/^oc_\w+$/.test(id)) return { ok: false, error: `提醒的群 ${id} 不是有效的 chat_id（以 oc_ 开头）` };
+    if (wecom) {
+      if (!/^[\w.@-]+$/.test(id)) return { ok: false, error: `提醒接收人 ${id} 不是有效的企业微信 userid / 群 chatid` };
+    } else {
+      if (type === 'user' && !/^ou_\w+$/.test(id)) return { ok: false, error: `提醒接收人 ${id} 不是有效的 open_id（以 ou_ 开头）` };
+      if (type === 'chat' && !/^oc_\w+$/.test(id)) return { ok: false, error: `提醒的群 ${id} 不是有效的 chat_id（以 oc_ 开头）` };
+    }
     if (recipients.some((y) => y.type === type && y.id === id)) continue;
     recipients.push({ type, id, ...(typeof x.name === 'string' && x.name.trim() ? { name: x.name.trim() } : {}) });
   }
   const alert: AlertConfig = {
     enabled: a.enabled === true,
     bot: typeof a.bot === 'string' ? a.bot.trim() : '',
+    ...(wecom ? { platform: 'wecom' as const } : {}),
     recipients,
     minFreeGB: Number.isFinite(Number(a.minFreeGB)) && Number(a.minFreeGB) > 0 ? Number(a.minFreeGB) : 15,
   };

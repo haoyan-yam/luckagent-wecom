@@ -26,6 +26,8 @@ import { fmt } from '../lib/time';
 import { api } from '../api/client';
 import { usePoll } from '../hooks/usePoll';
 import MemberPicker from '../components/MemberPicker';
+import WecomUserPicker from '../components/WecomUserPicker';
+import type { WecomKnownChat } from '../api/types';
 
 // ---------------------------------------------------------------- types
 
@@ -119,6 +121,8 @@ interface Status {
   disk: { totalBytes: number; freeBytes: number } | null;
   archive: { ok: boolean; root: string; reason?: string; freeBytes?: number };
   bots: string[];
+  /** name → platform（企业微信 bot 的接收人用 userid / 群 chatid） */
+  botPlatforms?: Record<string, 'feishu' | 'wecom'>;
 }
 
 // ---------------------------------------------------------------- helpers
@@ -815,6 +819,7 @@ function AlertCard({ status, saving, onSave }: { status: Status | null; saving: 
   const [loadingChats, setLoadingChats] = useState(false);
   const saved = status?.config.alert;
   const bot: string | undefined = Form.useWatch('bot', form);
+  const isWecom = !!bot && status?.botPlatforms?.[bot] === 'wecom';
 
   useEffect(() => {
     if (!saved) return;
@@ -832,12 +837,17 @@ function AlertCard({ status, saving, onSave }: { status: Status | null; saving: 
   useEffect(() => {
     if (!bot) return setChats([]);
     setLoadingChats(true);
-    api
-      .get<{ chats: Array<{ chatId: string; name: string }> }>(`/admin/api/feishu/chats?bot=${encodeURIComponent(bot)}`)
-      .then((r) => setChats(r.chats))
+    const req = isWecom
+      ? api
+          .get<{ chats: WecomKnownChat[] }>(`/admin/api/wecom/chats?bot=${encodeURIComponent(bot)}`)
+          // 企业微信没有群名接口：只列 bot 收到过 @ 的群，用 chatid + 最近发言人标识
+          .then((r) => r.chats.filter((c) => c.chatType === 'group').map((c) => ({ chatId: c.chatId, name: `群 ${c.chatId}（最近：${c.lastUserId}）` })))
+      : api.get<{ chats: Array<{ chatId: string; name: string }> }>(`/admin/api/feishu/chats?bot=${encodeURIComponent(bot)}`).then((r) => r.chats);
+    req
+      .then((r) => setChats(r))
       .catch(() => setChats([]))
       .finally(() => setLoadingChats(false));
-  }, [bot]);
+  }, [bot, isWecom]);
 
   const savedChatNames = Object.fromEntries((saved?.recipients || []).filter((r) => r.type === 'chat').map((r) => [r.id, r.name || r.id]));
   const chatOptions = [
@@ -884,9 +894,15 @@ function AlertCard({ status, saving, onSave }: { status: Status | null; saving: 
             <InputNumber min={1} addonAfter="G" style={{ width: 140 }} />
           </Form.Item>
         </Space>
-        <Form.Item name="users" label="私聊发给（个人）" tooltip="从机器人所在群的成员里选，也可以直接粘贴 open_id（ou_ 开头）。对方要在这个机器人的可用范围内">
-          <MemberPicker botName={bot || null} hint={null} />
-        </Form.Item>
+        {isWecom ? (
+          <Form.Item name="users" label="私聊发给（个人）" tooltip="按姓名搜通讯录，或直接填 userid。企业微信要求对方先和这个机器人单聊过一次，才能主动推送">
+            <WecomUserPicker botName={bot || null} />
+          </Form.Item>
+        ) : (
+          <Form.Item name="users" label="私聊发给（个人）" tooltip="从机器人所在群的成员里选，也可以直接粘贴 open_id（ou_ 开头）。对方要在这个机器人的可用范围内">
+            <MemberPicker botName={bot || null} hint={null} />
+          </Form.Item>
+        )}
         <Form.Item name="chats" label="发到群">
           <Select
             mode="multiple"
@@ -895,7 +911,7 @@ function AlertCard({ status, saving, onSave }: { status: Status | null; saving: 
             loading={loadingChats}
             optionFilterProp="label"
             options={chatOptions}
-            placeholder={bot ? '选择群（可多选）' : '先选机器人'}
+            placeholder={bot ? (isWecom ? '选择 bot 收到过 @ 的群（可多选）' : '选择群（可多选）') : '先选机器人'}
           />
         </Form.Item>
         <Space>

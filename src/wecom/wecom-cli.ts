@@ -173,3 +173,68 @@ export async function ensureWecomCliForBot(
   logger.warn({ msg: r.msg }, '[wecom-cli] authorization failed — WeCom docs/calendar commands will not work for this bot');
   return 'failed';
 }
+
+/**
+ * wecom-cli prints JSON whose string values may contain raw newlines (its
+ * security_notice / identity blocks), which JSON.parse rejects. Escape control
+ * characters inside strings only, then parse.
+ */
+export function parseWecomCliJson(text: string): any {
+  let out = '';
+  let inStr = false;
+  let esc = false;
+  for (const ch of text) {
+    if (inStr) {
+      if (esc) { esc = false; out += ch; continue; }
+      if (ch === '\\') { esc = true; out += ch; continue; }
+      if (ch === '"') { inStr = false; out += ch; continue; }
+      const code = ch.charCodeAt(0);
+      out += code < 0x20 ? `\\u${code.toString(16).padStart(4, '0')}` : ch;
+    } else {
+      if (ch === '"') inStr = true;
+      out += ch;
+    }
+  }
+  return JSON.parse(out);
+}
+
+/** Per-bot authorization status for the admin console. */
+export async function wecomCliStatus(botNames: string[]): Promise<{ installed: boolean; version?: string; bots: Record<string, 'authorized' | 'unauthorized'> }> {
+  const version = await wecomCliVersion();
+  const bots: Record<string, 'authorized' | 'unauthorized'> = {};
+  if (!version) return { installed: false, bots };
+  await Promise.all(botNames.map(async (n) => {
+    bots[n] = (await wecomCliAuthorized(wecomCliConfigDir(n))) ? 'authorized' : 'unauthorized';
+  }));
+  return { installed: true, version, bots };
+}
+
+export interface WecomContact {
+  userid: string;
+  name: string;
+  alias?: string;
+  departments?: string[];
+}
+
+/** Search the enterprise address book (name / pinyin / English name / alias) as a bot. */
+export async function searchWecomContacts(botName: string, keyword: string): Promise<WecomContact[]> {
+  const r = await run(
+    ['contact', 'users', 'search', '--json', JSON.stringify({ keywords: [keyword] })],
+    { ...process.env, WECOM_CLI_CONFIG_DIR: wecomCliConfigDir(botName) },
+    30_000,
+  );
+  let data: any;
+  try {
+    data = parseWecomCliJson(r.stdout);
+  } catch {
+    throw new Error(`wecom-cli 返回无法解析：${(r.stderr || r.stdout).slice(0, 200)}`);
+  }
+  if (data?.error) throw new Error(data.error.message || '通讯录搜索失败');
+  if (data?.errcode && data.errcode !== 0) throw new Error(`通讯录搜索失败（${data.errcode} ${data.errmsg ?? ''}）`);
+  return (Array.isArray(data?.users) ? data.users : []).map((u: any) => ({
+    userid: String(u.userid),
+    name: String(u.name ?? u.userid),
+    ...(u.alias ? { alias: String(u.alias) } : {}),
+    ...(Array.isArray(u.departments) ? { departments: u.departments.map(String) } : {}),
+  }));
+}

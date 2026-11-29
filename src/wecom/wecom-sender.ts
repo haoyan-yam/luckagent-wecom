@@ -487,6 +487,13 @@ export class WecomSenderAdapter implements IMessageSender {
     if (ok) this.recordOutbound(this.newId('notice'), chatId, 'notice', { text: `${title}\n${content}` });
   }
 
+  /** Housekeeping alerts: like sendTextNotice, but throws when the push fails. */
+  async sendAlert(chatId: string, title: string, content: string): Promise<void> {
+    const ok = await this.pushMarkdown(chatId, renderNoticeMarkdown(title, content));
+    if (!ok) throw new Error('企业微信推送失败（单聊需对方先和机器人聊过一次；群需机器人在群里）');
+    this.recordOutbound(this.newId('notice'), chatId, 'notice', { text: `${title}\n${content}` });
+  }
+
   async sendText(chatId: string, text: string): Promise<void> {
     const ok = await this.pushMarkdown(chatId, text);
     if (ok) this.recordOutbound(this.newId('text'), chatId, 'text', { text });

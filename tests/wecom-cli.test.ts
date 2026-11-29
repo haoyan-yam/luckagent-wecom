@@ -93,3 +93,11 @@ describe('authorizeWecomCli', () => {
     expect(r.msg).toContain('超时');
   });
 });
+
+describe('parseWecomCliJson', () => {
+  it('tolerates raw newlines inside string values', async () => {
+    const { parseWecomCliJson } = await import('../src/wecom/wecom-cli.js');
+    const raw = '{\n  "security_notice": "line1\nline2",\n  "users": [{"userid": "u1", "name": "张三"}],\n  "q": "a\\"b"\n}';
+    expect(parseWecomCliJson(raw)).toEqual({ security_notice: 'line1\nline2', users: [{ userid: 'u1', name: '张三' }], q: 'a"b' });
+  });
+});

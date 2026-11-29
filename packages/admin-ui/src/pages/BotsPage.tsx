@@ -1,9 +1,9 @@
-import { useCallback, useState } from 'react';
-import { Button, Card, Popconfirm, Space, Table, Tag, Typography, message } from 'antd';
+import { useCallback, useEffect, useState } from 'react';
+import { Button, Card, Popconfirm, Space, Table, Tag, Tooltip, Typography, message } from 'antd';
 import { PlusOutlined, ThunderboltOutlined, WechatWorkOutlined } from '@ant-design/icons';
 import { api } from '../api/client';
 import { usePoll } from '../hooks/usePoll';
-import type { Overview, BotOverview, BotPlatform } from '../api/types';
+import type { Overview, BotOverview, BotPlatform, WecomCliStatus } from '../api/types';
 import { RunStatusTag } from '../components/StatusTag';
 import BotFormDrawer from './BotFormDrawer';
 import FeishuWizard from './FeishuWizard';
@@ -19,6 +19,53 @@ export default function BotsPage({ onChanged }: { onChanged: () => void }) {
   // startup failed (bad credentials etc.) still show up here — with a red tag.
   const { data, refresh } = usePoll<Overview>(() => api.get('/admin/api/overview'), 10000);
   const bots = data?.bots || [];
+
+  // wecom-cli（企业微信文档/日程等能力）状态：每次要起子进程，所以不轮询，
+  // 只在进入页面、bot 数变化和授权后刷新。
+  const [cliStatus, setCliStatus] = useState<WecomCliStatus | null>(null);
+  const [authorizing, setAuthorizing] = useState<string | null>(null);
+  const wecomCount = bots.filter((b) => b.platform === 'wecom').length;
+  const loadCliStatus = useCallback(() => {
+    api.get<WecomCliStatus>('/admin/api/wecom/cli-status').then(setCliStatus).catch(() => setCliStatus(null));
+  }, []);
+  useEffect(() => {
+    if (wecomCount) loadCliStatus();
+  }, [wecomCount, loadCliStatus]);
+
+  const authorizeCli = useCallback(async (name: string) => {
+    setAuthorizing(name);
+    try {
+      const r = await api.post<{ ok: boolean; msg: string }>('/admin/api/wecom/cli-auth', { botName: name });
+      if (r.ok) message.success(`「${name}」文档能力授权成功`);
+      else message.error(`「${name}」授权失败：${r.msg}`);
+    } catch (err: any) {
+      message.error(err?.message || '授权失败');
+    } finally {
+      setAuthorizing(null);
+      loadCliStatus();
+    }
+  }, [loadCliStatus]);
+
+  const renderCli = (b: BotOverview) => {
+    if (b.platform !== 'wecom') return <Typography.Text type="secondary">—</Typography.Text>;
+    if (!cliStatus) return <Typography.Text type="secondary">…</Typography.Text>;
+    if (!cliStatus.installed) {
+      return (
+        <Tooltip title="服务器上执行 npm i -g @wecom/cli，再 luckagent update 同步技能">
+          <Tag>wecom-cli 未安装</Tag>
+        </Tooltip>
+      );
+    }
+    const ok = cliStatus.bots[b.name] === 'authorized';
+    return (
+      <Space size={4}>
+        {ok ? <Tag color="green">已授权</Tag> : <Tag color="red">未授权</Tag>}
+        <Button size="small" type="link" loading={authorizing === b.name} onClick={() => authorizeCli(b.name)}>
+          {ok ? '重新授权' : '授权'}
+        </Button>
+      </Space>
+    );
+  };
 
   const testConnection = useCallback(async (name: string, platform: BotPlatform) => {
     setTestingName(name);
@@ -73,6 +120,15 @@ export default function BotsPage({ onChanged }: { onChanged: () => void }) {
           {b.platform === 'wecom' && b.running && b.connected === false && <Tag color="orange">长连接断开</Tag>}
         </Space>
       ),
+    },
+    {
+      title: (
+        <Tooltip title="企业微信 bot 用官方 wecom-cli 读写企业微信文档、表格、日程、会议、待办；凭证用 bot 自己的 BotID / Secret，不影响长连接">
+          文档能力
+        </Tooltip>
+      ),
+      key: 'wecomCli',
+      render: (_: unknown, b: BotOverview) => renderCli(b),
     },
     { title: '模型连接', key: 'connection', render: (_: unknown, b: BotOverview) => <Space direction="vertical" size={0}><span>{b.connectionName || '兼容旧配置'}</span><Tag>{b.engine || 'claude'}</Tag></Space> },
     {

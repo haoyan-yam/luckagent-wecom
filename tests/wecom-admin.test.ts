@@ -194,3 +194,43 @@ describe('WecomSenderAdapter known chats', () => {
     }
   });
 });
+
+describe('housekeeping alerts via a WeCom bot', () => {
+  it('accepts WeCom userids / chatids only when the bot is a WeCom bot', async () => {
+    const { validateConfig, defaultConfig } = await import('../src/housekeeping/config.js');
+    const base = defaultConfig();
+    const wecomAlert = { enabled: true, bot: 'w1', platform: 'wecom', recipients: [{ type: 'user', id: 'ZhangSan' }, { type: 'chat', id: 'wrkSFfCgAA' }], minFreeGB: 10 };
+    const ok = validateConfig({ ...base, alert: wecomAlert });
+    expect(ok.ok && ok.config.alert).toMatchObject({ platform: 'wecom', recipients: [{ id: 'ZhangSan' }, { id: 'wrkSFfCgAA' }] });
+    expect(validateConfig({ ...base, alert: { ...wecomAlert, platform: undefined } }).ok).toBe(false);
+    expect(validateConfig({ ...base, alert: { ...wecomAlert, recipients: [{ type: 'user', id: 'bad id' }] } }).ok).toBe(false);
+  });
+
+  it('the route decides the platform from the registry, not the client', async () => {
+    const { handleHousekeepingRoutes } = await import('../src/api/routes/housekeeping-routes.js');
+    const saved: any[] = [];
+    vi.spyOn(await import('../src/housekeeping/service.js'), 'housekeepingService').mockReturnValue({
+      saveConfig: (c: any) => saved.push(c), getNextRunAt: () => null,
+    } as any);
+    const { defaultConfig } = await import('../src/housekeeping/config.js');
+    const registry = { get: (n: string) => (n === 'w1' ? { platform: 'wecom' } : n === 'f1' ? { platform: 'feishu' } : undefined), list: () => [], listRegistered: () => [] };
+    const body = { ...defaultConfig(), alert: { enabled: true, bot: 'w1', recipients: [{ type: 'user', id: 'ZhangSan' }], minFreeGB: 10 } };
+    const r = await call(handleHousekeepingRoutes as any, { registry: registry as any }, 'PUT', '/admin/api/housekeeping/config', body);
+    expect(r.status).toBe(200);
+    expect(saved[0].alert.platform).toBe('wecom');
+    // A Feishu bot with a spoofed platform flag still gets Feishu validation.
+    const spoof = { ...body, alert: { ...body.alert, bot: 'f1', platform: 'wecom' } };
+    expect((await call(handleHousekeepingRoutes as any, { registry: registry as any }, 'PUT', '/admin/api/housekeeping/config', spoof)).status).toBe(400);
+  });
+});
+
+describe('WecomSenderAdapter.sendAlert', () => {
+  it('throws when the push fails so the caller can report it', async () => {
+    const client = { sendMessage: vi.fn().mockRejectedValue(new Error('no session')) } as any;
+    const a = new WecomSenderAdapter(client, logger, { mediaDir: dir });
+    await expect(a.sendAlert('u1', 't', 'c')).rejects.toThrow(/推送失败/);
+    const okClient = { sendMessage: vi.fn().mockResolvedValue({}) } as any;
+    await new WecomSenderAdapter(okClient, logger, { mediaDir: dir }).sendAlert('u1', '标题', '内容');
+    expect(okClient.sendMessage).toHaveBeenCalledWith('u1', expect.objectContaining({ msgtype: 'markdown' }));
+  });
+});

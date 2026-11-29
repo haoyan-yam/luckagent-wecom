@@ -282,7 +282,7 @@ export default function OverviewPage() {
       extra={attention && <Typography.Text type="secondary" style={{ fontSize: 12 }}>更新于 {fmt(attention.generatedAt, 'HH:mm')}</Typography.Text>}
       style={{ height: '100%' }}
     >
-      {!attention && !attentionError && <Typography.Text type="secondary">检查中…（首次要拉各 bot 的飞书群列表，稍等几秒）</Typography.Text>}
+      {!attention && !attentionError && <Typography.Text type="secondary">检查中…（飞书 bot 首次要拉群列表，稍等几秒）</Typography.Text>}
       {attentionError && !attention && <Typography.Text type="danger">加载失败：{attentionError}</Typography.Text>}
       {attention && attention.items.length === 0 && (
         <Space>
