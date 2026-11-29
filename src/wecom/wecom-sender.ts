@@ -300,7 +300,9 @@ export class WecomSenderAdapter implements IMessageSender {
   // ---------------------------------------------------------------------------
 
   private async pushMarkdown(chatId: string, markdown: string): Promise<boolean> {
-    const safe = redactSensitive(markdown);
+    // Shared bridge code may emit Feishu mention tags (`<at user_id="…"></at>`);
+    // WeCom would show them as raw text, so drop them.
+    const safe = redactSensitive(markdown.replace(/<at\s[^>]*>\s*<\/at>\s*/g, ''));
     let ok = true;
     for (const chunk of chunkByBytes(safe, WECOM_PUSH_CHUNK_BYTES)) {
       try {

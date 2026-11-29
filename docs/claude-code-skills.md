@@ -8,7 +8,7 @@
 
 | 目录 | 谁来读 |
 | --- | --- |
-| `~/.claude/skills/` | **共享技能层**——lark-\*、luckagent、image-gen、frontend-slides 等随装技能都在这里，一份全局副本对所有 bot 生效（bot 会话以 `settingSources: ['user','project']` 同时加载两级） |
+| `~/.claude/skills/` | **共享技能层**——lark-\*、wecomcli-\*、luckagent、image-gen、frontend-slides 等随装技能都在这里，一份全局副本对所有 bot 生效（bot 会话以 `settingSources: ['user','project']` 同时加载两级） |
 | `<工作目录>/.claude/skills/` | **定制技能层**——建 bot 时创建为空目录，放该 bot 专属的自定义技能；与全局同名时项目层优先，可用于按 bot 覆盖 |
 
 建 bot 不再往工作目录复制共享技能（历史上的镜像机制已移除——零重复、零漂移）。
@@ -35,6 +35,16 @@ npx skills add larksuite/cli --all -y -g   # 拉取 19 个官方技能到全局
 
 首次为飞书 bot 装技能时，Luckagent 会顺手用该 bot 的 App ID/Secret 初始化 `lark-cli` 配置（`~/.lark-cli/config.json` 已存在则跳过）。
 
+**企业微信 bot 用 15 个 `wecomcli-*` 技能**（wecomcli-shared、wecomcli-doc、wecomcli-sheet、wecomcli-smartsheet、wecomcli-smartpage、wecomcli-pptx、wecomcli-calendar、wecomcli-meeting、wecomcli-todo、wecomcli-contact、wecomcli-disk、wecomcli-email、wecomcli-message、wecomcli-media、wecomcli-doc-manage），让 agent 用企业微信官方 `wecom-cli` 操作企业微信文档、表格、日程、会议、待办、通讯录等。安装脚本会自动装好；手动补：
+
+```bash
+npm install -g @wecom/cli
+npx skills add WeComTeam/wecom-cli -y -g          # 技能装到 ~/.agents/skills
+luckagent update                                  # 镜像进 ~/.claude/skills（skills 安装器不一定识别 Claude Code）
+```
+
+授权不用手动做：bridge 启动每个企业微信 bot 时，用该 bot 的 BotID / Secret 自动授权，凭证存在 `~/.luckagent/wecom-cli/<bot>/`，并在 bot 工作区 `.claude/settings.json` 里写入 `WECOM_CLI_CONFIG_DIR`。管理台机器人列表的「文档能力」列可以查看状态、重新授权。详见[企业微信接入指南](wecom.md#5-企业微信文档--日程--会议wecom-cli)。
+
 ## 可选技能（手动启用）
 
 不默认安装，需要时从源码目录拷贝到 `~/.claude/skills/`（或某个 bot 的 `.claude/skills/`）即可；`luckagent update` 检测到已启用会跟着同步进工作区：
@@ -50,7 +60,7 @@ npx skills add larksuite/cli --all -y -g   # 拉取 19 个官方技能到全局
 | 层级 | 文件 | 模板 | 职责 |
 | --- | --- | --- | --- |
 | 共用层（部署一次） | 各 bot 工作目录的**父目录**下的 `CLAUDE.md`（如 `~/projects/CLAUDE.md`） | `src/workspace/PROJECTS-CLAUDE.md` | 对该目录下**所有** bot 生效的共用规范：inputs/work/outputs 文件存放约定、发送暂存目录语义、出站内容纪律、lark-cli 身份硬规则、`luckagent` 能力速查 |
-| bot 层（每 bot 一份） | `<工作目录>/CLAUDE.md` + 镜像 `AGENTS.md` | `src/workspace/CLAUDE.md` | 只写**本 bot 专属**事实：项目背景、对应飞书群、lark-cli profile 名等（模板里的 `<占位>` 补齐后删说明段） |
+| bot 层（每 bot 一份） | `<工作目录>/CLAUDE.md` + 镜像 `AGENTS.md` | 飞书 bot：`src/workspace/CLAUDE.md`；企业微信 bot：`src/workspace/CLAUDE-WECOM.md` | 只写**本 bot 专属**事实：项目背景、对应飞书群、lark-cli profile 名等（模板里的 `<占位>` 补齐后删说明段） |
 
 分工原则：**共用规则只写在父目录那份里，bot 层不要复制**——否则改一条规则要改 N 个文件。`AGENTS.md` 是 `CLAUDE.md` 的符号链接镜像——为你在工作目录里手动运行的其他 agent 工具保留的兼容位。
 
@@ -61,7 +71,7 @@ npx skills add larksuite/cli --all -y -g   # 拉取 19 个官方技能到全局
 `luckagent update`（无 `.git` 的 tarball 安装会先自动转成 git 检出，见 INSTALL.md 升级一节）在拉代码、重建之后会做一轮技能同步：
 
 1. 仓库内置技能（`luckagent`、`voice`、`luckagent-team`、`image-gen`、`seedance-video`，检测到 opencli 二进制时还有 `opencli`）刷新到 `~/.claude/skills`，并清理旧版遗留的已退役文件；第三方 `frontend-slides` 若为 git 检出则拉取上游最新；
-2. 若本机装过 lark-cli：升级 `@larksuite/cli` 并刷新 19 个 `lark-*` 技能，再镜像进全局技能目录；
+2. 若本机装过 lark-cli：升级 `@larksuite/cli` 并刷新 19 个 `lark-*` 技能，再镜像进全局技能目录；若装过 wecom-cli：同样升级 `@wecom/cli`、刷新 15 个 `wecomcli-*` 技能并镜像；
 3. 若 Codex CLI、opencli 是经 npm 全局安装的（`install.sh` 的装法），升级到最新版；opencli 升级后自动 `opencli daemon restart`，并用 `opencli doctor` 检查 Chrome 扩展是否过旧（v0.7.29 起）；
 4. 工作区根目录（`.env` 的 `LUCKAGENT_PROJECTS_DIR`，默认 `~/projects`）缺共用规范 `CLAUDE.md` 时补部署——已有的**不会覆盖**，想换新版就删掉它再跑一次，或只把模板 `src/workspace/PROJECTS-CLAUDE.md` 里新增的章节（如 v0.7.31 的「旧文件会被自动归档」）合并进去。
 

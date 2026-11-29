@@ -81,7 +81,15 @@ pm2 save             # 固化当前进程列表（luckagent start/update 也会�
 
 ## 机器人不回话/启动失败
 
-按命中率排序自查：
+**企业微信 bot** 先看这几条：
+
+- **BotID / Secret 填错，或智能机器人没切到「API 模式 → 长连接」**：日志里有 `WeCom authentication timed out`；管理台「测试连接」会提示认证失败或超时。
+- **网络**：要能访问 `openws.work.weixin.qq.com`。管理台显示「长连接断开」时 bridge 会自动重连，长时间不恢复看 `luckagent logs`。
+- **不在可见范围 / 不在白名单**：在企业微信后台把人加进机器人的可见范围；bot 配了「允许使用的成员」时，名单里填的是 userid，不是姓名。
+- **群里没 @ 机器人**：企业微信只推送 @ 机器人的群消息，没有「无需 @」选项；单独发的图片、文件也要引用后 @ 才收得到。
+- 改了配置没重启、`bots.json` 语法错：同下方第 5、6 条。
+
+**飞书 bot** 按命中率排序自查：
 
 1. **飞书应用没发布版本**——凭证有效、连接正常，但没发版对成员就不可用。去开放平台「版本管理与发布」补发。
 2. **长连接事件没配好**——「事件与回调」里必须选「使用长连接接收事件」并订阅 `im.message.receive_v1`；注意**保存时桥接必须在线**（飞书会实时验证 WebSocket）。
@@ -218,7 +226,8 @@ luckagent doctor
 ## 发给 bot 的文件它说没收到
 
 - **文字和文件一起发、或引用一条带文件的消息**：v0.7.25 及更早只取文字，附件被丢掉；升级到 v0.7.26 以上会一并下载到 `inputs/`。
-- **引用 bot 自己发过的文件**：飞书发文件时会给文件换新 key，v0.7.26 起先找发送 bot 的 `outputs/` 里同名同大小的留档，找不到再按消息里实际的 key 从飞书下载。
+- **企业微信群里单独发的文件 / 图片**：企业微信只推送 @ 机器人的群消息。请引用那条消息再 @ 机器人，或在同一条消息里带上附件 @ 它；单聊直接发即可。
+- **引用 bot 自己发过的文件**（飞书）：飞书发文件时会给文件换新 key，v0.7.26 起先找发送 bot 的 `outputs/` 里同名同大小的留档，找不到再按消息里实际的 key 从飞书下载。
 - **以前发过、现在 bot 说找不到**：可能已被「清理归档」移到外置硬盘，见下一条。
 
 ## bot 说找不到以前的文件
@@ -227,7 +236,7 @@ luckagent doctor
 
 1. **管理台**：「清理归档 → 执行记录」点开对应那次，搜文件路径，点「恢复」（从硬盘恢复需要接着 NAS，会校验 SHA-1，不覆盖已有文件）。
 2. **按清单手动拷**：`~/.luckagent/housekeeping/归档总清单.tsv` 第 5 列是原路径、第 6 列是硬盘位置，`cp` 回去即可。
-3. **硬盘不在手边**：飞书收到的附件查 `inputs/.feishu-index.tsv`、发过群的成品查 `outputs/.feishu-index.tsv`，用 message_id 和 key 重新下载：`lark-cli im +messages-resources-download --profile <bot> --as bot --message-id <om_…> --file-key <key> --type <file|image> --output <原路径>`。
+3. **硬盘不在手边**（仅飞书 bot；企业微信附件链接几分钟就失效，只能请用户重发）：飞书收到的附件查 `inputs/.feishu-index.tsv`、发过群的成品查 `outputs/.feishu-index.tsv`，用 message_id 和 key 重新下载：`lark-cli im +messages-resources-download --profile <bot> --as bot --message-id <om_…> --file-key <key> --type <file|image> --output <原路径>`。
 
 **让某个文件永远不被移走**：把它的路径写进 bot 的 `ref-` / `spec-` 类记忆、项目 `CLAUDE.md` 或项目技能里——清理时会自动跳过，执行记录里标「受保护」。
 
@@ -273,6 +282,14 @@ tail -n 20 logs/memory-guard-denials.jsonl
 | `legacy-fallback` | 命令写法太复杂、无法解析，按旧规则保守拦截 | 让 bot 把命令拆简单一点 |
 
 如果你认为某条是误拦，把这一行日志附在 issue 里反馈。被拦的命令不会执行，所以不会出现只执行了一半的情况。
+
+## 企业微信 bot 说文档用不了 / 让人扫码
+
+wecom-cli 没装或这个 bot 没授权。到管理台「机器人管理」看「文档能力」一列：
+- 显示「wecom-cli 未安装」：执行 `npm i -g @wecom/cli`，再 `luckagent update` 同步技能；
+- 显示「未授权」：点「授权」。还是失败就检查 BotID / Secret 是否正确。
+
+也可以用 `luckagent doctor --json` 看 `wecom_cli` 一项。能用到哪些能力还取决于企业的开通情况，以实际执行结果为准。
 
 ## 还没解决？
 

@@ -39,9 +39,10 @@ Luckagent 涉及四类目录：安装目录、每个 bot 的工作目录、两�
 ├── inputs/           # 聊天里收到的文件落地处（任务结束不清理；开启「清理归档」后，旧大文件会归档到 NAS）
 ├── work/             # 过程文件、草稿、中间产物
 ├── outputs/          # 归档目录：定稿产物的留存副本（⚠️ 放这里不会自动发群；旧大文件同样会被「清理归档」移到 NAS）
-├── CLAUDE.md         # 本 bot 专属指令（模板 src/workspace/CLAUDE.md，已存在则不覆盖）
+├── CLAUDE.md         # 本 bot 专属指令（飞书模板 src/workspace/CLAUDE.md，企业微信模板 src/workspace/CLAUDE-WECOM.md；已存在则不覆盖）
 ├── AGENTS.md         # CLAUDE.md 的符号链接（兼容读 AGENTS.md 的工具）
-└── .claude/skills/   # 引擎发现的技能
+├── .claude/skills/   # 引擎发现的技能
+└── .claude/settings.json  # 企业微信 bot：bridge 写入 env.WECOM_CLI_CONFIG_DIR，让 bot 的 wecom-cli 用自己的凭证
 ```
 
 另外，工作目录的**父目录**（即工作区根目录，如 `~/projects/`）会部署一份共用规范 `CLAUDE.md`（模板 `src/workspace/PROJECTS-CLAUDE.md`），对该目录下所有 bot 工作区生效。两级模板的分工见[技能体系](claude-code-skills.md#工作区指令文件两级模板)。
@@ -87,6 +88,8 @@ Luckagent 涉及四类目录：安装目录、每个 bot 的工作目录、两�
 | `skill-usage-cache.json` | 管理台技能使用统计的缓存：扫描 `~/.claude/projects/**/*.jsonl` 的增量位置与每轮对话的技能使用记录。Claude Code 定期清理旧会话记录后，已统计的历史仍保留；删掉它只会触发一次重新全量扫描 |
 | `group-summary.json` | 群日报页的「已忽略」群列表（明确不总结的群，不再被「未配置」提示打扰） |
 | `last-restart.json` | 重启面包屑：重启后注入一次性提醒，防 agent 从历史会话里看到「请重启」又循环重启 |
+| `wecom-cli/<bot名>/` | 企业微信 bot 的 wecom-cli 加密凭证（`credentials.enc`、`.encryption_key`，权限 0600），每个 bot 一份 |
+| `wecom/<bot名>-chats.json` | 企业微信 bot 收到过消息的会话（chatid / userid、最近发言人），管理台的会话下拉框和选人用 |
 | `default.env` | 可选的内部默认环境变量（优先级低于真实环境变量与项目 `.env`） |
 | `venv/` | install.sh 用 brew python@3.13 建的 Python 虚拟环境，装有 `requirements.txt` 的基础包（python-pptx / openpyxl / Pillow / pandas / PyMuPDF …）。`ecosystem.config.cjs` 与 `~/.zprofile` 都把 `venv/bin` 前置到 PATH，bot 会话与终端里的 `python3` 均指向它；bot 临时 `pip install` 的包也落在这里，不污染系统 Python |
 
@@ -117,3 +120,5 @@ Luckagent 涉及四类目录：安装目录、每个 bot 的工作目录、两�
 | `<归档目录>/归档清单.tsv` | 硬盘上的同一份清单（不开本机也能查） |
 | `<工作目录>/inputs/.feishu-index.tsv` | 下载附件时记录的 message_id / file_key，可直接从飞书重新下载 |
 | `<工作目录>/outputs/.feishu-index.tsv` | 发群时记录、且 outputs 里有同名同大小留档的文件 |
+
+以上两份索引只有飞书 bot 才有。企业微信的附件链接几分钟就失效，事后取不回来，归档后找不到只能请用户重发。

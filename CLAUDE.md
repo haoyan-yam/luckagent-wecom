@@ -1,6 +1,6 @@
 # Luckagent Workspace
 
-This workspace is managed by **Luckagent** — an AI assistant accessible via Feishu that runs the Claude Code or DeepSeek agent engine with full tool access. The bot's engine is configured per-bot in `bots.json` (`engine: "claude" | "deepseek"`).
+This workspace is managed by **Luckagent** — an AI assistant accessible via Feishu or WeCom (企业微信) that runs the Claude Code or DeepSeek agent engine with full tool access. The bot's engine is configured per-bot in `bots.json` (`engine: "claude" | "deepseek"`).
 
 ## Available Skills
 
@@ -56,6 +56,18 @@ lark-cli calendar +agenda --as user                      # View calendar
 
 19 AI Agent Skills (lark-doc, lark-im, lark-calendar, lark-sheets, lark-base, …) provide structured guidance for each domain. Agents discover these under `.claude/skills`. **硬规则：每条 lark-cli 命令必须带 `--profile <bot> --as bot`。**
 
+### WeCom CLI (WeCom bots only)
+
+`wecom-cli` is the official WeCom (企业微信) CLI: online docs, sheets, smart sheets, smart pages, PPT, calendar, meetings, todos, contacts, WeDrive, mail.
+
+```bash
+wecom-cli doc create --doc-type doc --doc-name "..." --content "..." --content-type text
+wecom-cli doc contents get --docid "<url or docid>"
+wecom-cli contact users search --json '{"keywords":["张三"]}'
+```
+
+15 skills (`wecomcli-*`, start with `wecomcli-shared`) live under `~/.claude/skills`. Each WeCom bot is authorized automatically by the bridge with its own BotID / Secret; `WECOM_CLI_CONFIG_DIR` (set in the workspace `.claude/settings.json`) points at the bot's own credentials. **Never run `wecom-cli auth init` and never override `WECOM_CLI_CONFIG_DIR`.**
+
 ## Agent Harness — The Loop（默认工作循环）
 
 你不是孤立的 agent，而是 Luckagent 体系的一员。3 大组件是你的「外脑 + 协作神经」：**Memory**（知识沉淀）、**Skill Hub**（经验复用）、**Agent Bus**（同事协作）。每接一个任务，按这 4 步走：
@@ -80,4 +92,4 @@ lark-cli calendar +agenda --as user                      # View calendar
 - **Search before creating** — always check if a file or document already exists before creating new ones.
 - **Save to shared memory** — when you discover important knowledge, project patterns, or user preferences, save them via `luckagent memory create ...` so future sessions can benefit.
 - **Output files** — when generating files the user needs (images, PDFs, reports), copy them to the outputs directory provided in the system prompt so they get sent to the chat automatically.
-- **Be concise in chat** — responses appear as Feishu cards with limited space. Keep answers focused and use markdown formatting.
+- **Be concise in chat** — responses appear as Feishu cards or WeCom messages with limited space. Keep answers focused and use markdown formatting.
