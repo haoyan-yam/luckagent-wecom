@@ -28,11 +28,11 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/haoyan-yam/luckagent.git"
+    "url": "git+https://github.com/haoyan-yam/luckagent-wecom.git"
   },
-  "homepage": "https://github.com/haoyan-yam/luckagent#readme",
+  "homepage": "https://github.com/haoyan-yam/luckagent-wecom#readme",
   "bugs": {
-    "url": "https://github.com/haoyan-yam/luckagent/issues"
+    "url": "https://github.com/haoyan-yam/luckagent-wecom/issues"
   },
   "license": "MIT"
 }

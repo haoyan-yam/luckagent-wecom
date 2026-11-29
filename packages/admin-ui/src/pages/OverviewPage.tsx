@@ -548,7 +548,7 @@ export default function OverviewPage() {
         {data && data.bots.length === 0 ? (
           <Empty description={
             <span>
-              尚未配置任何机器人 —— 去 <Link to="/bots">机器人管理</Link> 用「飞书接入向导」创建第一个
+              尚未配置任何机器人 —— 去 <Link to="/bots">机器人管理</Link> 用「飞书接入向导」或「新建企业微信机器人」创建第一个
             </span>
           } />
         ) : (

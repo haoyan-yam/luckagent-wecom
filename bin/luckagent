@@ -78,7 +78,7 @@ _json() {
 # update 就地把它转成跟踪 origin/main 的浅克隆：tracked 文件换成最新版，
 # .env / bots.json / node_modules 等被 .gitignore 忽略的文件原样保留。
 _adopt_git_checkout() {
-  local repo="${LUCKAGENT_REPO:-https://github.com/haoyan-yam/luckagent.git}"
+  local repo="${LUCKAGENT_REPO:-https://github.com/haoyan-yam/luckagent-wecom.git}"
   local git_ok=true
   command -v git &>/dev/null || git_ok=false
   # 新 Mac 的 /usr/bin/git 是触发 Xcode CLT 安装弹窗的桩：CLT 真装了才算有 git
@@ -86,7 +86,7 @@ _adopt_git_checkout() {
   if [[ "$git_ok" != "true" ]]; then
     error "${LUCKAGENT_HOME} 不是 git 检出（无 .git），本机也还没有可用的 git。"
     echo "  升级方法（用最新代码覆盖后重跑安装，幂等）："
-    echo "    curl -fsSL https://codeload.github.com/haoyan-yam/luckagent/tar.gz/refs/heads/main | tar -xz --strip-components=1 -C ${LUCKAGENT_HOME}"
+    echo "    curl -fsSL https://codeload.github.com/haoyan-yam/luckagent-wecom/tar.gz/refs/heads/main | tar -xz --strip-components=1 -C ${LUCKAGENT_HOME}"
     echo "    cd ${LUCKAGENT_HOME} && bash install.sh"
     exit 1
   fi
@@ -102,7 +102,7 @@ _adopt_git_checkout() {
     rm -rf "$LUCKAGENT_HOME/.git"   # 只删本次新建的 .git，下次 update 重新转换
     error "转换失败（多为连不上 GitHub：开启梯子并切到虚拟网卡 TUN 模式后重跑 luckagent update）。"
     echo "  也可以用 tarball 覆盖升级："
-    echo "    curl -fsSL https://codeload.github.com/haoyan-yam/luckagent/tar.gz/refs/heads/main | tar -xz --strip-components=1 -C ${LUCKAGENT_HOME}"
+    echo "    curl -fsSL https://codeload.github.com/haoyan-yam/luckagent-wecom/tar.gz/refs/heads/main | tar -xz --strip-components=1 -C ${LUCKAGENT_HOME}"
     echo "    cd ${LUCKAGENT_HOME} && bash install.sh"
     exit 1
   fi

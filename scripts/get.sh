@@ -1,7 +1,7 @@
 #!/bin/bash
 # Luckagent 一行命令引导安装脚本（零前置依赖：只用 macOS 自带的 curl/tar/bash）。
 #
-#   curl -fsSL https://raw.githubusercontent.com/haoyan-yam/luckagent/main/scripts/get.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/haoyan-yam/luckagent-wecom/main/scripts/get.sh | bash
 #
 # 职责：把仓库取到安装目录，然后转交交互式 install.sh（依赖、.env、PM2 一条龙）。
 # 已装机器上重复执行是安全的——检测到现有安装会给出升级指引后退出。
@@ -32,7 +32,7 @@ main() {
 
   local target="${LUCKAGENT_DIR:-${LUCKAGENT_HOME:-$HOME/luckagent}}"
   local ref="${LUCKAGENT_REF:-main}"
-  local repo="${LUCKAGENT_REPO:-https://github.com/haoyan-yam/luckagent.git}"
+  local repo="${LUCKAGENT_REPO:-https://github.com/haoyan-yam/luckagent-wecom.git}"
 
   # 已经装过：不重复取码，给升级路径。
   if [[ -f "$target/package.json" && -x "$target/bin/luckagent" ]]; then

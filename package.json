@@ -5,11 +5,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/haoyan-yam/luckagent.git"
+    "url": "git+https://github.com/haoyan-yam/luckagent-wecom.git"
   },
-  "homepage": "https://github.com/haoyan-yam/luckagent#readme",
+  "homepage": "https://github.com/haoyan-yam/luckagent-wecom#readme",
   "bugs": {
-    "url": "https://github.com/haoyan-yam/luckagent/issues"
+    "url": "https://github.com/haoyan-yam/luckagent-wecom/issues"
   },
   "description": "Luckagent — Feishu bot platform bridging chats to AI agent engines (Claude Code / DeepSeek / MiniMax)",
   "main": "dist/index.js",

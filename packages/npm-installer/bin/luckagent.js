@@ -20,9 +20,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const DEFAULT_REPO = 'https://github.com/haoyan-yam/luckagent.git';
+const DEFAULT_REPO = 'https://github.com/haoyan-yam/luckagent-wecom.git';
 const TARBALL_URL = (ref) =>
-  `https://codeload.github.com/haoyan-yam/luckagent/tar.gz/refs/heads/${ref}`;
+  `https://codeload.github.com/haoyan-yam/luckagent-wecom/tar.gz/refs/heads/${ref}`;
 
 const pkg = require(path.join(__dirname, '..', 'package.json'));
 
@@ -63,7 +63,7 @@ function printHelp() {
 安装完成后，本命令自动变成真实 CLI 的透传入口：
   luckagent status | bots | talk | schedule | doctor | update ...
 
-文档: https://github.com/haoyan-yam/luckagent#readme`);
+文档: https://github.com/haoyan-yam/luckagent-wecom#readme`);
 }
 
 function init(argv) {

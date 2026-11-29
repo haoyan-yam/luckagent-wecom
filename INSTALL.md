@@ -26,7 +26,7 @@
 打开「终端」（聚焦搜索 Terminal），执行：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/haoyan-yam/luckagent/main/scripts/get.sh | bash
+curl -fsSL https://raw.githubusercontent.com/haoyan-yam/luckagent-wecom/main/scripts/get.sh | bash
 ```
 
 零前置依赖（只用 macOS 自带的 curl/tar/bash），全新机器直接跑。脚本把代码取到
@@ -40,12 +40,12 @@ curl -fsSL https://raw.githubusercontent.com/haoyan-yam/luckagent/main/scripts/g
 > 用了第 1 节的一行命令则跳过本节的命令（get.sh 已代跑）。想手动控制的话：
 
 ```bash
-git clone https://github.com/haoyan-yam/luckagent.git ~/luckagent
+git clone https://github.com/haoyan-yam/luckagent-wecom.git ~/luckagent
 cd ~/luckagent
 bash install.sh
 ```
 
-（已有 Node 的机器也可用 `npx luckagent init`，效果与一行命令相同。）
+> 机器上已有 Node 的话，也可以用 `LUCKAGENT_REPO=https://github.com/haoyan-yam/luckagent-wecom.git npx luckagent init`，效果相同。**一定要带 `LUCKAGENT_REPO`**：npm 上的 `luckagent` 安装器默认拉的是原版仓库（没有企业微信支持）。
 
 安装脚本会依次做这些事，**其中四处需要你配合**：
 
@@ -180,7 +180,7 @@ luckagent doctor --json   # 本机体检（runtime/PM2/core/bots/voice/生图等
 > v0.7.21 及更早版本的 CLI 还不会转换，第一次手动转一次，之后 `luckagent update` 即可：
 >
 > ```bash
-> cd ~/luckagent && git init -q && git remote add origin https://github.com/haoyan-yam/luckagent.git && git fetch --depth 1 origin main && git checkout -f -B main FETCH_HEAD && git branch -u origin/main
+> cd ~/luckagent && git init -q && git remote add origin https://github.com/haoyan-yam/luckagent-wecom.git && git fetch --depth 1 origin main && git checkout -f -B main FETCH_HEAD && git branch -u origin/main
 > ```
 
 ---

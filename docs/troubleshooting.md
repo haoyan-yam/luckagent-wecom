@@ -194,7 +194,7 @@ luckagent doctor
 - 报「不是 git 检出（无 .git，无法 git pull）」：一行命令在无 git 的新机器上用的是 tarball 下载。v0.7.22 起 update 会自动转成 git 检出；报这句说明 CLI 还是旧版，手动转一次（`.env`、`bots.json` 等不受影响）再 `luckagent update`：
 
 ```bash
-cd ~/luckagent && git init -q && git remote add origin https://github.com/haoyan-yam/luckagent.git && git fetch --depth 1 origin main && git checkout -f -B main FETCH_HEAD && git branch -u origin/main
+cd ~/luckagent && git init -q && git remote add origin https://github.com/haoyan-yam/luckagent-wecom.git && git fetch --depth 1 origin main && git checkout -f -B main FETCH_HEAD && git branch -u origin/main
 ```
 
 - 报「转换失败」：多为连不上 GitHub，开梯子的虚拟网卡（TUN）模式后重跑 `luckagent update`（`luckagent netcheck` 可先测网络）；半截的 `.git` 已自动清掉。
