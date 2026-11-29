@@ -34,6 +34,8 @@ export const handleHousekeepingRoutes: RouteHandler = async (ctx, req, res, meth
       archive: archiveTargetStatus(config.archiveRoot),
       /** Running bots that can send the alert notice. */
       bots: ctx.registry?.listRegistered?.().map((b) => b.name) ?? [],
+      /** name → platform, so the page can pick the right recipient picker. */
+      botPlatforms: Object.fromEntries((ctx.registry?.listRegistered?.() ?? []).map((b) => [b.name, b.platform ?? 'feishu'])),
     });
     return true;
   }
@@ -41,6 +43,15 @@ export const handleHousekeepingRoutes: RouteHandler = async (ctx, req, res, meth
   // PUT /config — replace the whole config
   if (method === 'PUT' && p === `${BASE}/config`) {
     const body = await parseJsonBody(req);
+    // The recipient format depends on the sending bot's platform — decide it
+    // server-side from the registry, never trust the client for it.
+    const alertIn = body.alert && typeof body.alert === 'object' ? (body.alert as Record<string, unknown>) : undefined;
+    if (alertIn) {
+      const botName = typeof alertIn.bot === 'string' ? alertIn.bot.trim() : '';
+      const platform = botName ? ctx.registry?.get?.(botName)?.platform : undefined;
+      if (platform === 'wecom') alertIn.platform = 'wecom';
+      else if (platform) delete alertIn.platform;
+    }
     const v = validateConfig(body);
     if (!v.ok) {
       jsonResponse(res, 400, { error: v.error });

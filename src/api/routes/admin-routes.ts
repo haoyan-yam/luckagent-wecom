@@ -11,6 +11,7 @@ import type * as http from 'node:http';
 import { readBotsConfig } from '../bots-config-writer.js';
 import { allBotJsonEntries, botEntryPlatform, expandUserPath, ORIGINAL_ENV_KEYS, projectsRoot } from '../../config.js';
 import { testWecomCredentials } from '../../wecom/test-connection.js';
+import { authorizeWecomCli, ensureWorkspaceCliEnv, searchWecomContacts, wecomCliConfigDir, wecomCliStatus } from '../../wecom/wecom-cli.js';
 import { appTimezone, HOST_TIMEZONE, resolveAppTimezone, utcOffsetLabel } from '../../utils/timezone.js';
 import { COMPAT_PROVIDERS, resolveEngineName } from '../../engines/index.js';
 import { EDITABLE_DEFAULTS, displayDefault, validateDefaultsUpdate, writeEnvUpdates } from '../env-defaults.js';
@@ -928,7 +929,6 @@ export async function handleAdminRoutes(
     return true;
   }
 
-  // GET /admin/api/feishu/chats?bot=<name> — groups the bot is a member of
   // POST /admin/api/wecom/test-connection — {botId, secret} or {botName}
   if (method === 'POST' && url === '/admin/api/wecom/test-connection') {
     const body = await parseJsonBody(req);
@@ -989,6 +989,52 @@ export async function handleAdminRoutes(
     return true;
   }
 
+  // GET /admin/api/wecom/cli-status — wecom-cli install + per-bot auth state
+  if (method === 'GET' && url === '/admin/api/wecom/cli-status') {
+    const names = botsConfigPath ? (readBotsConfig(botsConfigPath).wecomBots ?? []).map((b) => b.name) : [];
+    jsonResponse(res, 200, await wecomCliStatus(names));
+    return true;
+  }
+
+  // POST /admin/api/wecom/cli-auth {botName} — (re)authorize wecom-cli with the
+  // bot's BotID/Secret. Does not touch the bot's long connection.
+  if (method === 'POST' && url === '/admin/api/wecom/cli-auth') {
+    const body = await parseJsonBody(req);
+    const botName = typeof body.botName === 'string' ? body.botName.trim() : '';
+    const entry = botsConfigPath ? readBotsConfig(botsConfigPath).wecomBots?.find((b) => b.name === botName) : undefined;
+    if (!entry) {
+      jsonResponse(res, 404, { error: `WeCom bot not found: ${botName}` });
+      return true;
+    }
+    const configDir = wecomCliConfigDir(entry.name);
+    try {
+      ensureWorkspaceCliEnv(expandUserPath(entry.defaultWorkingDirectory), configDir);
+    } catch (err) {
+      logger.warn({ err: (err as Error).message }, '[wecom-cli] could not update workspace settings');
+    }
+    const r = await authorizeWecomCli({ botId: entry.wecomBotId, secret: entry.wecomSecret, configDir });
+    jsonResponse(res, 200, r);
+    return true;
+  }
+
+  // GET /admin/api/wecom/contacts?bot=<name>&q=<keyword> — address-book search
+  if (method === 'GET' && url.startsWith('/admin/api/wecom/contacts')) {
+    const parsed = new URL(url, `http://${req.headers.host || 'localhost'}`);
+    const botName = parsed.searchParams.get('bot') || '';
+    const q = (parsed.searchParams.get('q') || '').trim();
+    if (!botName || !q) {
+      jsonResponse(res, 400, { error: 'bot and q are required' });
+      return true;
+    }
+    try {
+      jsonResponse(res, 200, { users: await searchWecomContacts(botName, q) });
+    } catch (err) {
+      jsonResponse(res, 502, { error: (err as Error).message });
+    }
+    return true;
+  }
+
+  // GET /admin/api/feishu/chats?bot=<name> — groups the bot is a member of
   if (method === 'GET' && url.startsWith('/admin/api/feishu/chats')) {
     const parsed = new URL(url, `http://${req.headers.host || 'localhost'}`);
     const botName = parsed.searchParams.get('bot') || '';

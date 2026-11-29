@@ -17,6 +17,7 @@ import { useProjectsRoot } from '../hooks/useProjectsRoot';
 import { api } from '../api/client';
 import type { BotEntry, BotPlatform, ModelConnectionsResponse } from '../api/types';
 import MemberPicker from '../components/MemberPicker';
+import WecomUserPicker from '../components/WecomUserPicker';
 
 const MASK_PREFIX = '••••';
 
@@ -77,6 +78,7 @@ export default function BotFormDrawer({
           modelConnection: choice,
           groupOnlyAllowUsers: cfg.groupOnlyAllowUsers || [],
           allowUsers: cfg.allowUsers || [],
+          wecomMentionNames: cfg.wecomMentionNames || [],
         });
       }).catch(e => message.error(e.message));
     }
@@ -91,7 +93,7 @@ export default function BotFormDrawer({
   const CLEARABLE = [
     'description', 'model', 'maxTurns', 'maxBudgetUsd', 'budgetLimitDaily',
     'maxConcurrentTasks', 'downloadsDir', 'ttsVoice', 'groupOnlyAllowUsers',
-    'allowUsers', 'wecomWsUrl',
+    'allowUsers', 'wecomWsUrl', 'wecomMentionNames',
   ];
 
   const isEmpty = (v: unknown) =>
@@ -99,7 +101,7 @@ export default function BotFormDrawer({
 
   const buildPayload = (values: Record<string, unknown>): Record<string, unknown> => {
     const payload: Record<string, unknown> = { ...values };
-    for (const key of ['groupOnlyAllowUsers', 'allowUsers']) {
+    for (const key of ['groupOnlyAllowUsers', 'allowUsers', 'wecomMentionNames']) {
       if (Array.isArray(payload[key])) {
         payload[key] = (payload[key] as string[]).map((s) => s.trim()).filter(Boolean);
       }
@@ -327,15 +329,22 @@ export default function BotFormDrawer({
                   <Form.Item
                     name="allowUsers"
                     label="允许使用的成员（userid）"
-                    extra="只有这些成员能用（单聊和群聊都限制）；留空 = 可见范围内所有人。填企业微信通讯录里的「账号」"
+                    extra="只有这些成员能用（单聊和群聊都限制）；留空 = 可见范围内所有人。可按姓名搜通讯录（需 bot 已运行且文档能力已授权），或直接填通讯录里的「账号」"
                   >
-                    <Select mode="tags" tokenSeparators={[',', ' ']} placeholder="zhangsan, lisi" open={false} />
+                    <WecomUserPicker botName={editing ?? null} />
                   </Form.Item>
                   <Form.Item name="groupOnly" label="仅群聊模式（单聊只允许下方白名单）" valuePropName="checked">
                     <Switch />
                   </Form.Item>
                   <Form.Item name="groupOnlyAllowUsers" label="单聊白名单（userid）">
-                    <Select mode="tags" tokenSeparators={[',', ' ']} placeholder="zhangsan" open={false} />
+                    <WecomUserPicker botName={editing ?? null} />
+                  </Form.Item>
+                  <Form.Item
+                    name="wecomMentionNames"
+                    label="群里 @ 机器人时显示的名字"
+                    extra="用来从消息里去掉「@机器人」；留空 = 用 bot 名（不区分大小写）。机器人在企业微信里的名字和 bot 名不一样时才需要填"
+                  >
+                    <Select mode="tags" tokenSeparators={[',']} placeholder="例如 Luckbot、小助手" open={false} />
                   </Form.Item>
                   <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
                     群里只有 @机器人 的消息会推送给 bot（企业微信平台限制），因此没有「无需 @ 也响应」选项。

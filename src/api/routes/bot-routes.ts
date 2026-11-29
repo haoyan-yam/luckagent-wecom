@@ -185,6 +185,7 @@ export async function handleBotRoutes(
         wecomBotId, wecomSecret,
         ...(str(body.wecomWsUrl) ? { wecomWsUrl: str(body.wecomWsUrl) } : {}),
         ...(userList(body.allowUsers).length ? { allowUsers: userList(body.allowUsers) } : {}),
+        ...(userList(body.wecomMentionNames).length ? { wecomMentionNames: userList(body.wecomMentionNames) } : {}),
       };
 
     const entry: Record<string, unknown> = {

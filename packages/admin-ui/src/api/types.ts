@@ -60,6 +60,7 @@ export interface BotEntry {
   wecomWsUrl?: string;
   /** WeCom: only these userids may use the bot. */
   allowUsers?: string[];
+  wecomMentionNames?: string[];
   defaultWorkingDirectory?: string;
   downloadsDir?: string;
   outputsBaseDir?: string;
@@ -205,4 +206,17 @@ export interface WecomKnownChat {
   chatType: 'group' | 'single';
   lastUserId: string;
   lastAt: number;
+}
+
+export interface WecomContact {
+  userid: string;
+  name: string;
+  alias?: string;
+  departments?: string[];
+}
+
+export interface WecomCliStatus {
+  installed: boolean;
+  version?: string;
+  bots: Record<string, 'authorized' | 'unauthorized'>;
 }

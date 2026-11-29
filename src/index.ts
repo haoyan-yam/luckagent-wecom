@@ -467,7 +467,14 @@ async function main() {
   const housekeeping = initHousekeeping(logger, botsConfigPath, {
     // 只在出异常时用：执行失败、硬盘没接上、出错多、磁盘快满
     notify: async (bot, to, title, content) => {
-      const client = registry.get(bot)?.feishuClient;
+      const running = registry.get(bot);
+      if (running?.platform === 'wecom') {
+        // WeCom: a userid is its own single-chat id; group chatid as-is.
+        if (!(running.sender instanceof WecomSenderAdapter)) throw new Error(`提醒用的机器人没在运行：${bot}`);
+        await running.sender.sendAlert(to.id, title, content);
+        return;
+      }
+      const client = running?.feishuClient;
       if (!client) throw new Error(`提醒用的机器人没在运行：${bot}`);
       await sendAlertCard(client, to, title, content);
     },

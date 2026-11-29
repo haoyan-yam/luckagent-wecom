@@ -253,7 +253,8 @@ export default function SkillsPage() {
 
   const globalSkills = data?.global || [];
   const larkSkills = globalSkills.filter((s) => s.name.startsWith('lark-'));
-  const mainSkills = globalSkills.filter((s) => !s.name.startsWith('lark-'));
+  const wecomSkills = globalSkills.filter((s) => s.name.startsWith('wecomcli-'));
+  const mainSkills = globalSkills.filter((s) => !s.name.startsWith('lark-') && !s.name.startsWith('wecomcli-'));
 
   // 各 bot 会话记录的起始日不同（每行「从未使用」下单独标注），顶部只给最早的那天
   const earliestCoverage = botsWithSkills
@@ -348,17 +349,24 @@ export default function SkillsPage() {
   const globalTab = (
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-        {data?.globalDir}（对所有 bot 生效，由 luckagent update / lark-cli 维护，不纳入使用统计）
+        {data?.globalDir}（对所有 bot 生效，由 luckagent update / lark-cli / wecom-cli 维护，不纳入使用统计）
       </Typography.Text>
       <Table rowKey="name" dataSource={mainSkills} columns={globalColumns} pagination={false} size="small" loading={!data && !error} />
-      {larkSkills.length > 0 && (
+      {(larkSkills.length > 0 || wecomSkills.length > 0) && (
         <Collapse
           ghost
-          items={[{
-            key: 'lark',
-            label: `lark-* 飞书技能（${larkSkills.length} 个，随 lark-cli 安装）`,
-            children: <Table rowKey="name" dataSource={larkSkills} columns={globalColumns} pagination={false} size="small" />,
-          }]}
+          items={[
+            ...(larkSkills.length > 0 ? [{
+              key: 'lark',
+              label: `lark-* 飞书技能（${larkSkills.length} 个，随 lark-cli 安装）`,
+              children: <Table rowKey="name" dataSource={larkSkills} columns={globalColumns} pagination={false} size="small" />,
+            }] : []),
+            ...(wecomSkills.length > 0 ? [{
+              key: 'wecom',
+              label: `wecomcli-* 企业微信技能（${wecomSkills.length} 个，随 wecom-cli 安装）`,
+              children: <Table rowKey="name" dataSource={wecomSkills} columns={globalColumns} pagination={false} size="small" />,
+            }] : []),
+          ]}
         />
       )}
     </Space>
