@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { BotsJsonNewFormat, FeishuBotJsonEntry, PeerJsonEntry } from '../config.js';
+import { allBotJsonEntries, type BotPlatformName, type BotsJsonNewFormat, type FeishuBotJsonEntry, type PeerJsonEntry, type WecomBotJsonEntry } from '../config.js';
 
 export function readBotsConfig(configPath: string): BotsJsonNewFormat {
   const raw = fs.readFileSync(configPath, 'utf-8');
@@ -21,15 +21,23 @@ export function writeBotsConfig(configPath: string, config: BotsJsonNewFormat): 
   fs.renameSync(tmpPath, configPath);
 }
 
-/** Collect all bot names. */
+/** Collect all bot names (names are unique across platforms). */
 function allBotNames(config: BotsJsonNewFormat): string[] {
-  return (config.feishuBots || []).map((b) => b.name);
+  return allBotJsonEntries(config).map((b) => b.name);
 }
 
+/** The bots.json array that holds a platform's entries. */
+function platformList(config: BotsJsonNewFormat, platform: BotPlatformName): Array<{ name: string }> {
+  if (platform === 'wecom') return (config.wecomBots ||= []);
+  return (config.feishuBots ||= []);
+}
+
+export function addBot(configPath: string, platform: 'feishu', entry: FeishuBotJsonEntry): void;
+export function addBot(configPath: string, platform: 'wecom', entry: WecomBotJsonEntry): void;
 export function addBot(
   configPath: string,
-  platform: 'feishu',
-  entry: FeishuBotJsonEntry,
+  platform: BotPlatformName,
+  entry: FeishuBotJsonEntry | WecomBotJsonEntry,
 ): void {
   const config = readBotsConfig(configPath);
 
@@ -37,37 +45,36 @@ export function addBot(
     throw new Error(`Bot with name "${entry.name}" already exists`);
   }
 
-  if (!config.feishuBots) config.feishuBots = [];
-  config.feishuBots.push(entry);
-
+  platformList(config, platform).push(entry);
   writeBotsConfig(configPath, config);
+}
+
+/** Locate a bot entry by name in whichever platform array holds it. */
+function findEntry(config: BotsJsonNewFormat, name: string): { list: Array<{ name: string }>; idx: number } | null {
+  for (const list of [config.feishuBots, config.wecomBots] as Array<Array<{ name: string }> | undefined>) {
+    if (!list) continue;
+    const idx = list.findIndex((b) => b.name === name);
+    if (idx !== -1) return { list, idx };
+  }
+  return null;
 }
 
 export function removeBot(configPath: string, name: string): boolean {
   const config = readBotsConfig(configPath);
-
-  if (config.feishuBots) {
-    const idx = config.feishuBots.findIndex((b) => b.name === name);
-    if (idx !== -1) {
-      config.feishuBots.splice(idx, 1);
-      writeBotsConfig(configPath, config);
-      return true;
-    }
-  }
-
-  return false;
+  const found = findEntry(config, name);
+  if (!found) return false;
+  found.list.splice(found.idx, 1);
+  writeBotsConfig(configPath, config);
+  return true;
 }
 
 export function updateBot(configPath: string, name: string, updates: Record<string, unknown>): boolean {
   const config = readBotsConfig(configPath);
+  const found = findEntry(config, name);
+  if (!found) return false;
 
-  const bots = config.feishuBots;
-  if (!bots) return false;
-  const idx = bots.findIndex((b: any) => b.name === name);
-  if (idx === -1) return false;
-
-  // Merge updates into existing entry (name and platform credentials are immutable)
-  const entry = bots[idx] as unknown as Record<string, unknown>;
+  // Merge updates into existing entry (name and platform are immutable)
+  const entry = found.list[found.idx] as unknown as Record<string, unknown>;
   mergeInto(entry, updates);
   writeBotsConfig(configPath, config);
   return true;
@@ -133,11 +140,14 @@ export function removePeer(configPath: string, name: string): boolean {
 export function getBotEntry(
   configPath: string,
   name: string,
-): { platform: 'feishu'; entry: FeishuBotJsonEntry } | null {
+): { platform: 'feishu'; entry: FeishuBotJsonEntry } | { platform: 'wecom'; entry: WecomBotJsonEntry } | null {
   const config = readBotsConfig(configPath);
 
   const feishu = config.feishuBots?.find((b) => b.name === name);
   if (feishu) return { platform: 'feishu', entry: feishu };
+
+  const wecom = config.wecomBots?.find((b) => b.name === name);
+  if (wecom) return { platform: 'wecom', entry: wecom };
 
   return null;
 }

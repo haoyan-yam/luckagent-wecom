@@ -15,13 +15,13 @@ import {
 } from 'antd';
 import { useProjectsRoot } from '../hooks/useProjectsRoot';
 import { api } from '../api/client';
-import type { BotEntry, ModelConnectionsResponse } from '../api/types';
+import type { BotEntry, BotPlatform, ModelConnectionsResponse } from '../api/types';
 import MemberPicker from '../components/MemberPicker';
 
 const MASK_PREFIX = '••••';
 
 /**
- * Create/edit form for one feishuBots entry.
+ * Create/edit form for one feishuBots / wecomBots entry.
  *
  * Secret-field contract (must match the backend):
  *  - On edit, secrets arrive masked ("••••1234"). Leaving the field untouched
@@ -33,14 +33,19 @@ const MASK_PREFIX = '••••';
 export default function BotFormDrawer({
   open,
   editing,
+  createPlatform = 'feishu',
   onClose,
   onSaved,
 }: {
   open: boolean;
   editing: string | null; // bot name when editing, null when creating
+  /** Platform of a NEW bot (edit mode reads it from the server). */
+  createPlatform?: BotPlatform;
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const [platform, setPlatform] = useState<BotPlatform>(createPlatform);
+  const isWecom = platform === 'wecom';
   const [connections, setConnections] = useState<ModelConnectionsResponse>();
   const [connectionError, setConnectionError] = useState('');
   const [initialConnectionChoice, setInitialConnectionChoice] = useState('inherit');
@@ -58,10 +63,12 @@ export default function BotFormDrawer({
     setLegacyEngine(undefined);
     setConnections(undefined);
     setConnectionError('');
+    setPlatform(editing ? 'feishu' : createPlatform);
     void api.get<ModelConnectionsResponse>('/admin/api/model-connections').then(setConnections).catch(e => setConnectionError(e.message));
     if (editing) {
-      void api.get<{ config: BotEntry; connectionChoice: string }>(`/api/bots/${encodeURIComponent(editing)}`).then((r) => {
+      void api.get<{ config: BotEntry; connectionChoice: string; platform?: BotPlatform }>(`/api/bots/${encodeURIComponent(editing)}`).then((r) => {
         const cfg = r.config || {};
+        setPlatform(r.platform === 'wecom' ? 'wecom' : 'feishu');
         const choice = r.connectionChoice || cfg.modelConnection || 'inherit';
         setInitialConnectionChoice(choice);
         setLegacyEngine(cfg.engine);
@@ -69,10 +76,11 @@ export default function BotFormDrawer({
           ...cfg,
           modelConnection: choice,
           groupOnlyAllowUsers: cfg.groupOnlyAllowUsers || [],
+          allowUsers: cfg.allowUsers || [],
         });
       }).catch(e => message.error(e.message));
     }
-  }, [open, editing, form]);
+  }, [open, editing, createPlatform, form]);
 
   const isMasked = (v: unknown) => typeof v === 'string' && v.startsWith(MASK_PREFIX);
 
@@ -83,6 +91,7 @@ export default function BotFormDrawer({
   const CLEARABLE = [
     'description', 'model', 'maxTurns', 'maxBudgetUsd', 'budgetLimitDaily',
     'maxConcurrentTasks', 'downloadsDir', 'ttsVoice', 'groupOnlyAllowUsers',
+    'allowUsers', 'wecomWsUrl',
   ];
 
   const isEmpty = (v: unknown) =>
@@ -90,10 +99,10 @@ export default function BotFormDrawer({
 
   const buildPayload = (values: Record<string, unknown>): Record<string, unknown> => {
     const payload: Record<string, unknown> = { ...values };
-    if (Array.isArray(payload.groupOnlyAllowUsers)) {
-      payload.groupOnlyAllowUsers = (payload.groupOnlyAllowUsers as string[])
-        .map((s) => s.trim())
-        .filter(Boolean);
+    for (const key of ['groupOnlyAllowUsers', 'allowUsers']) {
+      if (Array.isArray(payload[key])) {
+        payload[key] = (payload[key] as string[]).map((s) => s.trim()).filter(Boolean);
+      }
     }
     // Never send masked/unchanged secrets or empty strings.
     const scrub = (obj: Record<string, unknown>) => {
@@ -125,7 +134,7 @@ export default function BotFormDrawer({
         await api.put(`/api/bots/${encodeURIComponent(editing)}`, payload);
         message.success('已保存，重启桥接后生效');
       } else {
-        const r = await api.post<{ skillsWarning?: string }>('/api/bots', { ...payload, platform: 'feishu', installSkills: true });
+        const r = await api.post<{ skillsWarning?: string }>('/api/bots', { ...payload, platform, installSkills: true });
         if (r.skillsWarning) message.warning(r.skillsWarning, 8);
         message.success('机器人已创建（含工作目录/技能/模板），重启桥接后生效');
       }
@@ -139,6 +148,23 @@ export default function BotFormDrawer({
   };
 
   const onTest = async () => {
+    if (isWecom) {
+      const botId = form.getFieldValue('wecomBotId');
+      const secret = form.getFieldValue('wecomSecret');
+      const wsUrl = form.getFieldValue('wecomWsUrl');
+      setTesting(true);
+      try {
+        const body = isMasked(secret) || !secret ? { botName: editing } : { botId, secret, wsUrl };
+        const r = await api.post<{ ok: boolean; msg: string }>('/admin/api/wecom/test-connection', body);
+        if (r.ok) message.success(`${r.msg} ✓`);
+        else message.error(`验证失败：${r.msg}`);
+      } catch (err: any) {
+        message.error(err?.message || '测试失败');
+      } finally {
+        setTesting(false);
+      }
+      return;
+    }
     const appId = form.getFieldValue('feishuAppId');
     const appSecret = form.getFieldValue('feishuAppSecret');
     setTesting(true);
@@ -167,7 +193,7 @@ export default function BotFormDrawer({
 
   return (
     <Drawer
-      title={editing ? `编辑机器人：${editing}` : '新建机器人'}
+      title={editing ? `编辑${isWecom ? '企业微信' : ''}机器人：${editing}` : isWecom ? '新建企业微信机器人' : '新建机器人'}
       width={520}
       open={open}
       onClose={onClose}
@@ -193,6 +219,33 @@ export default function BotFormDrawer({
         <Form.Item name="description" label="描述">
           <Input placeholder="这个 bot 是做什么的" />
         </Form.Item>
+        {isWecom ? (
+          <>
+            {!editing && (
+              <Alert
+                type="info"
+                style={{ marginBottom: 16 }}
+                message="企业微信管理后台 → 应用管理 → 智能机器人 → 创建机器人 → 选「API 模式」+「长连接」，复制 BotID 与 Secret。无需公网回调地址。"
+              />
+            )}
+            <Form.Item name="wecomBotId" label="企业微信 BotID" rules={editing ? [] : [{ required: true, message: '必填' }]}>
+              <Input placeholder="aibxxxxxxxxxxxxxxxx" />
+            </Form.Item>
+            <Form.Item
+              name="wecomSecret"
+              label={
+                <span>
+                  企业微信 Secret{' '}
+                  {editing && <Typography.Text type="secondary">（留空 = 不修改）</Typography.Text>}
+                </span>
+              }
+              rules={editing ? [] : [{ required: true, message: '必填' }]}
+            >
+              <Input.Password placeholder={editing ? '不修改请留空' : 'Secret'} />
+            </Form.Item>
+          </>
+        ) : (
+          <>
         <Form.Item
           name="feishuAppId"
           label="飞书 App ID"
@@ -212,6 +265,8 @@ export default function BotFormDrawer({
         >
           <Input.Password placeholder={editing ? '不修改请留空' : 'App Secret'} />
         </Form.Item>
+          </>
+        )}
         {editing ? (
           <Form.Item name="defaultWorkingDirectory" label="工作目录">
             <Input disabled />
@@ -263,7 +318,31 @@ export default function BotFormDrawer({
                 </>
               ),
             }] : []),
-            {
+            isWecom ? {
+              key: 'access',
+              forceRender: true,
+              label: '访问控制（可选）',
+              children: (
+                <>
+                  <Form.Item
+                    name="allowUsers"
+                    label="允许使用的成员（userid）"
+                    extra="只有这些成员能用（单聊和群聊都限制）；留空 = 可见范围内所有人。填企业微信通讯录里的「账号」"
+                  >
+                    <Select mode="tags" tokenSeparators={[',', ' ']} placeholder="zhangsan, lisi" open={false} />
+                  </Form.Item>
+                  <Form.Item name="groupOnly" label="仅群聊模式（单聊只允许下方白名单）" valuePropName="checked">
+                    <Switch />
+                  </Form.Item>
+                  <Form.Item name="groupOnlyAllowUsers" label="单聊白名单（userid）">
+                    <Select mode="tags" tokenSeparators={[',', ' ']} placeholder="zhangsan" open={false} />
+                  </Form.Item>
+                  <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+                    群里只有 @机器人 的消息会推送给 bot（企业微信平台限制），因此没有「无需 @ 也响应」选项。
+                  </Typography.Paragraph>
+                </>
+              ),
+            } : {
               key: 'group',
               forceRender: true,
               label: '群聊限制（可选）',
@@ -289,6 +368,17 @@ export default function BotFormDrawer({
                 </>
               ),
             },
+            ...(editing && isWecom ? [
+            {
+              key: 'wecomAdvanced',
+              forceRender: true,
+              label: '私有化部署（可选）',
+              children: (
+                <Form.Item name="wecomWsUrl" label="长连接地址" extra="仅私有化部署企业需要，以企业管理端显示的地址为准">
+                  <Input placeholder="留空 = wss://openws.work.weixin.qq.com" />
+                </Form.Item>
+              ),
+            }] : []),
             ...(editing ? [
             {
               key: 'paths',

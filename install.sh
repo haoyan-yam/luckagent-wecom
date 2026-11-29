@@ -410,6 +410,30 @@ else
   command -v lark-cli &>/dev/null || warn "--no-system：跳过 lark-cli 安装，但它是必备组件——正式环境请确保已装（npm i -g @larksuite/cli）"
 fi
 
+# ---- wecom-cli（企业微信官方 CLI：企业微信 bot 操作文档/表格/日程/会议/待办）----
+# 可选：失败不阻断安装。授权无需手工 auth init——bridge 启动时按 bot 的 BotID/Secret 自动完成。
+WECOM_CLI_TODO=""
+if [[ "$NO_SYSTEM" != "true" ]]; then
+  if ! command -v wecom-cli &>/dev/null; then
+    info "安装 wecom-cli（企业微信官方 CLI，企业微信 bot 的文档/日程能力）..."
+    npm install -g @wecom/cli || { npm install -g --prefix "$HOME/.local" @wecom/cli && export PATH="$HOME/.local/bin:$PATH"; } || WECOM_CLI_TODO="npm install -g @wecom/cli && luckagent update"
+  fi
+  if command -v wecom-cli &>/dev/null; then
+    success "wecom-cli $(wecom-cli --version 2>/dev/null | awk '{print $2}')"
+    if npx -y skills add WeComTeam/wecom-cli -y -g >/dev/null 2>&1; then
+      for wc_src in "$HOME/.agents/skills"/wecomcli-*; do
+        [[ -d "$wc_src" ]] || continue
+        wc_dst="$HOME/.claude/skills/$(basename "$wc_src")"
+        [[ "$wc_src" -ef "$wc_dst" ]] && continue
+        mkdir -p "$wc_dst" && cp -r "$wc_src/." "$wc_dst/"
+      done
+      success "wecom-cli 技能已装"
+    else
+      warn "wecom-cli 技能安装失败"; WECOM_CLI_TODO="luckagent update"
+    fi
+  fi
+fi
+
 # ---- 办公与媒体工具链（必装：bot 产出 PPT/Excel/Word/PDF/图片/语音都靠它们）----
 # 来源于生产环境 18 个 bot 的实际依赖统计：python-pptx / openpyxl / Pillow 是产出的三大件，
 # LibreOffice 负责 pptx 转 pdf/图自检，poppler 读 PDF，ffmpeg 转语音回复，Noto CJK 是 Pillow 排字的默认中文字体。
@@ -756,6 +780,11 @@ echo ""
 if [[ -n "$LARK_CLI_TODO" ]]; then
   echo -e "  ${RED}❗ 待办${NC}: lark-cli 未装齐（必备组件），请手动执行:"
   echo "     $LARK_CLI_TODO"
+  echo ""
+fi
+if [[ -n "$WECOM_CLI_TODO" ]]; then
+  echo -e "  ${YELLOW}待办${NC}: wecom-cli 未装齐（仅企业微信 bot 的文档/日程能力需要），可手动执行:"
+  echo "     $WECOM_CLI_TODO"
   echo ""
 fi
 if [[ -n "$DEPS_TODO" ]]; then

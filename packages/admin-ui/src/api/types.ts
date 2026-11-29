@@ -1,6 +1,12 @@
+export type BotPlatform = 'feishu' | 'wecom';
+
 export interface BotOverview {
   connectionName?: string;
   name: string;
+  /** IM platform; older bridges omit it (= feishu). */
+  platform?: BotPlatform;
+  /** WeCom only: long-connection state of a running bot. */
+  connected?: boolean;
   engine: string;
   /** Effective default model; null on claude = follow the subscription plan. */
   model?: string | null;
@@ -48,6 +54,12 @@ export interface BotEntry {
   engine?: 'claude' | 'deepseek' | 'minimax';
   feishuAppId?: string;
   feishuAppSecret?: string;
+  /** WeCom 智能机器人 credentials (wecomBots entries). */
+  wecomBotId?: string;
+  wecomSecret?: string;
+  wecomWsUrl?: string;
+  /** WeCom: only these userids may use the bot. */
+  allowUsers?: string[];
   defaultWorkingDirectory?: string;
   downloadsDir?: string;
   outputsBaseDir?: string;
@@ -186,4 +198,11 @@ export interface ModelConnectionsResponse {
   defaultConnection: string;
   connections: ModelConnectionInfo[];
   inheritedBots: string[];
+}
+
+export interface WecomKnownChat {
+  chatId: string;
+  chatType: 'group' | 'single';
+  lastUserId: string;
+  lastAt: number;
 }

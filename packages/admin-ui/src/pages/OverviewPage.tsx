@@ -441,7 +441,12 @@ export default function OverviewPage() {
       title: 'Bot',
       dataIndex: 'name',
       key: 'name',
-      render: (v: string) => <strong>{v}</strong>,
+      render: (v: string, b: BotRow) => (
+        <Space size={6}>
+          <strong>{v}</strong>
+          {b.platform === 'wecom' && <Tag color="blue">企业微信</Tag>}
+        </Space>
+      ),
     },
     {
       title: '状态',
@@ -449,6 +454,8 @@ export default function OverviewPage() {
       render: (_: unknown, b: BotRow) =>
         !b.running ? (
           <Badge status="error" text="离线" />
+        ) : b.platform === 'wecom' && b.connected === false ? (
+          <Badge status="warning" text="长连接断开" />
         ) : b.executors.active > 0 ? (
           <Badge status="processing" text={`执行中 ${b.executors.active}`} />
         ) : (

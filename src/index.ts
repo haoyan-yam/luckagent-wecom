@@ -1,4 +1,5 @@
 import * as https from 'node:https';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import * as lark from '@larksuiteoapi/node-sdk';
 import AiBot from '@wecom/aibot-node-sdk';
@@ -25,6 +26,7 @@ import { MemoryClient } from './memory/memory-client.js';
 import { SessionRegistry } from './session/session-registry.js';
 import { WecomSenderAdapter, type WecomClientLike } from './wecom/wecom-sender.js';
 import { attachWecomHandlers } from './wecom/event-handler.js';
+import { ensureWecomCliForBot } from './wecom/wecom-cli.js';
 
 interface FeishuBotHandle {
   name: string;
@@ -178,7 +180,7 @@ interface WecomBotHandle {
   bridge: MessageBridge;
   wsClient: InstanceType<typeof AiBot.WSClient>;
   config: WecomBotConfig;
-  sender: IMessageSender;
+  sender: WecomSenderAdapter;
 }
 
 /**
@@ -208,6 +210,7 @@ async function startWecomBot(botConfig: WecomBotConfig, logger: Logger, outbound
     ledger: outboundLedger,
     botName: botConfig.name,
     workDir: botConfig.claude.defaultWorkingDirectory,
+    chatsFile: path.join(process.env.SESSION_STORE_DIR || path.join(os.homedir(), '.luckagent'), 'wecom', `${botConfig.name}-chats.json`),
   });
   const bridge = new MessageBridge(botConfig, botLogger, sender, { outboundLedger });
 
@@ -241,6 +244,13 @@ async function startWecomBot(botConfig: WecomBotConfig, logger: Logger, outbound
   });
 
   botLogger.info({ defaultWorkingDirectory: botConfig.claude.defaultWorkingDirectory }, 'WeCom bot is running');
+
+  // Official wecom-cli (docs/calendar/meetings/…): per-bot config dir + auth.
+  // Background, best-effort — never delays or fails bot startup.
+  void ensureWecomCliForBot(
+    { name: botConfig.name, workDir: botConfig.claude.defaultWorkingDirectory, botId: botConfig.wecom.botId, secret: botConfig.wecom.secret },
+    botLogger,
+  ).catch((err) => botLogger.warn({ err: err?.message }, '[wecom-cli] setup failed'));
   return { name: botConfig.name, bridge, wsClient, config: botConfig, sender };
 }
 
@@ -354,6 +364,10 @@ async function main() {
       config: handle.config,
       bridge: handle.bridge,
       sender: handle.sender,
+      wecom: {
+        isConnected: () => handle.wsClient.isConnected,
+        knownChats: () => handle.sender.knownChats(),
+      },
     });
   }
 

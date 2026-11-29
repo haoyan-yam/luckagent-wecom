@@ -330,6 +330,25 @@ elif d.get("extensionOutdated"):
       fi
     done
   fi
+  # wecom-cli（企业微信官方 CLI：文档/表格/日程/会议/待办…）——仅已安装时升级，
+  # 并把 ~/.agents/skills/wecomcli-* 镜像进 Claude 技能目录（skills 安装器不一定
+  # 识别 Claude Code）。授权由 bridge 启动时按 bot 自动完成。
+  if command -v wecom-cli &>/dev/null; then
+    info "Updating wecom-cli..."
+    if npm install -g @wecom/cli@latest 2>/dev/null || npm install -g --prefix "$HOME/.local" @wecom/cli@latest 2>/dev/null; then
+      success "wecom-cli updated ($(wecom-cli --version 2>/dev/null | awk '{print $2}'))"
+    else
+      warn "wecom-cli update failed; Luckagent update will continue"
+    fi
+    npx -y skills add WeComTeam/wecom-cli -y -g >/dev/null 2>&1 || warn "wecom-cli skills update failed; keeping existing copies"
+    local wc_src
+    for wc_src in "$AGENTS_SKILLS_DIR"/wecomcli-*; do
+      [[ -d "$wc_src" ]] || continue
+      local wc_dst="$SKILLS_DIR/$(basename "$wc_src")"
+      [[ "$wc_src" -ef "$wc_dst" ]] && continue
+      mkdir -p "$wc_dst" && cp -r "$wc_src/." "$wc_dst/"
+    done
+  fi
   # frontend-slides（第三方技能，git 检出时跟上游）
   local fs_dir="$SKILLS_DIR/frontend-slides"
   if [[ -d "$fs_dir/.git" ]] && command -v git &>/dev/null; then
@@ -588,7 +607,7 @@ if bots_path.exists():
     try:
         cfg = json.loads(bots_path.read_text())
         all_bots = []
-        for key in ("feishuBots", "telegramBots", "webBots", "wechatBots"):
+        for key in ("feishuBots", "wecomBots", "telegramBots", "webBots", "wechatBots"):
             for b in cfg.get(key, []) or []:
                 all_bots.append((key, b))
         for platform, b in all_bots:
@@ -607,7 +626,7 @@ if bots_path.exists():
 bots_ok = bool(bots_data) and not any("parseError" in b for b in bots_data)
 check("bots_config", bots_ok, "bots_config_missing_or_invalid" if not bots_ok else "ok",
       "bots.json parsed." if bots_ok else "bots.json missing/invalid, or has no bots yet (normal on a fresh install).",
-      "Add a bot via the admin console (飞书接入向导) or fix bots.json.",
+      "Add a bot via the admin console (飞书接入向导 / 新建企业微信机器人) or fix bots.json.",
       False,
       {"bots": bots_data})
 
@@ -652,6 +671,37 @@ check("lark_cli", lark_ok,
       "Install: npm i -g @larksuite/cli && npx skills add larksuite/cli --all -y -g; profiles are added automatically when a bot is created via the admin console.",
       False,
       {"binary": lark_bin, "configExists": lark_cfg.exists(), "appProfiles": lark_apps})
+
+# wecom-cli（企业微信 bot 的文档/日程等能力）：仅当配置了企业微信 bot 时检查
+wecom_bots = [b for b in bots_data if b.get("platform") == "wecomBots"]
+if wecom_bots:
+    wc_bin = shutil.which(os.environ.get("WECOM_CLI_BIN", "wecom-cli"))
+    wc_ver = None
+    wc_auth = {}
+    if wc_bin:
+        v = run([wc_bin, "--version"])
+        wc_ver = v["stdout"].split()[1] if v["ok"] and len(v["stdout"].split()) > 1 else None
+        state_dir = Path(env("SESSION_STORE_DIR") or (Path.home() / ".luckagent")).expanduser()
+        for b in wecom_bots:
+            cfg_dir = state_dir / "wecom-cli" / str(b.get("name"))
+            r = subprocess.run([wc_bin, "auth", "show", "--status"], capture_output=True, text=True, timeout=20,
+                               env={**os.environ, "WECOM_CLI_CONFIG_DIR": str(cfg_dir)})
+            wc_auth[b.get("name")] = r.stdout.strip() or "error"
+    wc_skill = (Path.home() / ".claude" / "skills" / "wecomcli-shared").exists()
+    wc_unauth = [n for n, st in wc_auth.items() if st != "authorized"]
+    wc_ok = bool(wc_bin) and wc_skill and not wc_unauth
+    if not wc_bin:
+        wc_code, wc_diag = "wecom_cli_missing", "wecom-cli not installed — WeCom bots cannot read/write WeCom docs, sheets, calendar, meetings or todos."
+    elif not wc_skill:
+        wc_code, wc_diag = "wecom_cli_skill_missing", f"wecom-cli {wc_ver or ''} installed, but wecomcli-* skills are not in ~/.claude/skills."
+    elif wc_unauth:
+        wc_code, wc_diag = "wecom_cli_unauthorized", f"wecom-cli not authorized for: {', '.join(map(str, wc_unauth))} (the bridge authorizes each WeCom bot at startup)."
+    else:
+        wc_code, wc_diag = "ok", f"wecom-cli {wc_ver or ''} authorized for {len(wc_auth)} WeCom bot(s)."
+    check("wecom_cli", wc_ok, wc_code, wc_diag,
+          "Install: npm i -g @wecom/cli, then luckagent update (syncs skills) and luckagent restart (authorizes bots). Check BotID/Secret if auth keeps failing.",
+          False,
+          {"binary": wc_bin, "version": wc_ver, "skillSynced": wc_skill, "auth": wc_auth})
 
 # 生图（image-gen 技能）：与 gen.py 同一套判定——IMAGE_GEN_PROVIDER > Codex 已登录 > ARK_API_KEY
 codex_bin = shutil.which(os.environ.get("CODEX_BIN", "codex"))

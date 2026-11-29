@@ -1,9 +1,9 @@
 import { useCallback, useState } from 'react';
 import { Button, Card, Popconfirm, Space, Table, Tag, Typography, message } from 'antd';
-import { PlusOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { PlusOutlined, ThunderboltOutlined, WechatWorkOutlined } from '@ant-design/icons';
 import { api } from '../api/client';
 import { usePoll } from '../hooks/usePoll';
-import type { Overview, BotOverview } from '../api/types';
+import type { Overview, BotOverview, BotPlatform } from '../api/types';
 import { RunStatusTag } from '../components/StatusTag';
 import BotFormDrawer from './BotFormDrawer';
 import FeishuWizard from './FeishuWizard';
@@ -11,6 +11,7 @@ import FeishuWizard from './FeishuWizard';
 export default function BotsPage({ onChanged }: { onChanged: () => void }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  const [createPlatform, setCreatePlatform] = useState<BotPlatform>('feishu');
   const [wizardOpen, setWizardOpen] = useState(false);
   const [testingName, setTestingName] = useState<string | null>(null);
 
@@ -19,9 +20,15 @@ export default function BotsPage({ onChanged }: { onChanged: () => void }) {
   const { data, refresh } = usePoll<Overview>(() => api.get('/admin/api/overview'), 10000);
   const bots = data?.bots || [];
 
-  const testConnection = useCallback(async (name: string) => {
+  const testConnection = useCallback(async (name: string, platform: BotPlatform) => {
     setTestingName(name);
     try {
+      if (platform === 'wecom') {
+        const r = await api.post<{ ok: boolean; msg: string }>('/admin/api/wecom/test-connection', { botName: name });
+        if (r.ok) message.success(`「${name}」${r.msg} ✓`);
+        else message.error(`「${name}」验证失败：${r.msg}`);
+        return;
+      }
       const r = await api.post<{ ok: boolean; msg: string; feishuCode: number | null }>(
         '/admin/api/feishu/test-connection',
         { botName: name },
@@ -52,9 +59,20 @@ export default function BotsPage({ onChanged }: { onChanged: () => void }) {
   const columns = [
     { title: '名称', dataIndex: 'name', key: 'name', render: (v: string) => <strong>{v}</strong> },
     {
+      title: '平台',
+      key: 'platform',
+      render: (_: unknown, b: BotOverview) =>
+        b.platform === 'wecom' ? <Tag color="blue">企业微信</Tag> : <Tag color="geekblue">飞书</Tag>,
+    },
+    {
       title: '状态',
       key: 'status',
-      render: (_: unknown, b: BotOverview) => <RunStatusTag running={b.running} />,
+      render: (_: unknown, b: BotOverview) => (
+        <Space size={4}>
+          <RunStatusTag running={b.running} />
+          {b.platform === 'wecom' && b.running && b.connected === false && <Tag color="orange">长连接断开</Tag>}
+        </Space>
+      ),
     },
     { title: '模型连接', key: 'connection', render: (_: unknown, b: BotOverview) => <Space direction="vertical" size={0}><span>{b.connectionName || '兼容旧配置'}</span><Tag>{b.engine || 'claude'}</Tag></Space> },
     {
@@ -100,7 +118,7 @@ export default function BotsPage({ onChanged }: { onChanged: () => void }) {
           >
             编辑
           </Button>
-          <Button size="small" loading={testingName === b.name} onClick={() => testConnection(b.name)}>
+          <Button size="small" loading={testingName === b.name} onClick={() => testConnection(b.name, b.platform ?? 'feishu')}>
             测试连接
           </Button>
           <Popconfirm
@@ -129,10 +147,21 @@ export default function BotsPage({ onChanged }: { onChanged: () => void }) {
             飞书接入向导
           </Button>
           <Button
+            icon={<WechatWorkOutlined />}
+            onClick={() => {
+              setEditing(null);
+              setCreatePlatform('wecom');
+              setDrawerOpen(true);
+            }}
+          >
+            新建企业微信机器人
+          </Button>
+          <Button
             type="primary"
             icon={<PlusOutlined />}
             onClick={() => {
               setEditing(null);
+              setCreatePlatform('feishu');
               setDrawerOpen(true);
             }}
           >
@@ -146,7 +175,7 @@ export default function BotsPage({ onChanged }: { onChanged: () => void }) {
         dataSource={bots}
         columns={columns}
         pagination={false}
-        locale={{ emptyText: '还没有机器人 —— 点右上角「飞书接入向导」创建第一个' }}
+        locale={{ emptyText: '还没有机器人 —— 点右上角「飞书接入向导」或「新建企业微信机器人」创建第一个' }}
       />
       <Typography.Paragraph type="secondary" style={{ marginTop: 16 }}>
         提示：新增 / 修改 / 删除机器人都写入 <Typography.Text code>bots.json</Typography.Text>
@@ -156,6 +185,7 @@ export default function BotsPage({ onChanged }: { onChanged: () => void }) {
       <BotFormDrawer
         open={drawerOpen}
         editing={editing}
+        createPlatform={createPlatform}
         onClose={() => setDrawerOpen(false)}
         onSaved={() => {
           onChanged();

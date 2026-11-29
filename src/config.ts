@@ -206,6 +206,8 @@ export interface WecomBotConfig extends BotConfigBase {
    * Unset = everyone in the enterprise who can see the bot.
    */
   allowUsers?: string[];
+  /** Display names the bot is @-mentioned by in groups (default: the bot name). */
+  mentionNames?: string[];
 }
 
 export interface PeerConfig {
@@ -334,7 +336,7 @@ export interface FeishuBotJsonEntry extends EngineJsonFields {
 }
 
 /** Platform-agnostic fields shared by every bot JSON entry (Feishu, WeCom). */
-type CommonBotJsonFields = Omit<FeishuBotJsonEntry, 'feishuAppId' | 'feishuAppSecret' | 'groupNoMention' | 'privateRequireMention' | 'groupOnly' | 'groupOnlyAllowUsers'>;
+export type CommonBotJsonFields = Omit<FeishuBotJsonEntry, 'feishuAppId' | 'feishuAppSecret' | 'groupNoMention' | 'privateRequireMention' | 'groupOnly' | 'groupOnlyAllowUsers'>;
 
 function commonBotFromJson(entry: CommonBotJsonFields): BotConfigBase {
   return {
@@ -381,6 +383,8 @@ export interface WecomBotJsonEntry extends CommonBotJsonFields {
   groupOnly?: boolean;
   groupOnlyAllowUsers?: string[];
   allowUsers?: string[];
+  /** Display names the bot is @-mentioned by (default: name). */
+  wecomMentionNames?: string[];
 }
 
 export function wecomBotFromJson(entry: WecomBotJsonEntry): WecomBotConfig {
@@ -392,6 +396,7 @@ export function wecomBotFromJson(entry: WecomBotJsonEntry): WecomBotConfig {
     ...(entry.groupOnly ? { groupOnly: true } : {}),
     ...(entry.groupOnlyAllowUsers?.length ? { groupOnlyAllowUsers: entry.groupOnlyAllowUsers } : {}),
     ...(entry.allowUsers?.length ? { allowUsers: entry.allowUsers } : {}),
+    ...(entry.wecomMentionNames?.length ? { mentionNames: entry.wecomMentionNames } : {}),
     wecom: {
       botId: entry.wecomBotId,
       secret: entry.wecomSecret,
@@ -508,6 +513,22 @@ export interface BotsJsonNewFormat {
   wecomBots?: WecomBotJsonEntry[];
   peers?: PeerJsonEntry[];
   agentTeams?: AgentTeamConfig[];
+}
+
+export type BotPlatformName = 'feishu' | 'wecom';
+
+/** Platform of a bots.json entry (WeCom entries carry wecomBotId). */
+export function botEntryPlatform(entry: object): BotPlatformName {
+  return 'wecomBotId' in entry ? 'wecom' : 'feishu';
+}
+
+/**
+ * Every bot entry in bots.json across platforms (feishuBots first, then
+ * wecomBots). Use this — not `cfg.feishuBots` — wherever code only needs the
+ * platform-agnostic fields (name, workdir, engine, modelConnection, …).
+ */
+export function allBotJsonEntries(cfg: BotsJsonNewFormat): Array<FeishuBotJsonEntry | WecomBotJsonEntry> {
+  return [...(cfg.feishuBots || []), ...(cfg.wecomBots || [])];
 }
 
 export function loadAppConfig(): AppConfig {

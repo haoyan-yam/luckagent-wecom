@@ -1,4 +1,4 @@
-import type { BotsJsonNewFormat } from '../config.js';
+import { allBotJsonEntries, type BotsJsonNewFormat } from '../config.js';
 import type { ModelConnection } from '../model-connections.js';
 import { COMPAT_PROVIDERS } from '../engines/claude/auth-env.js';
 
@@ -14,7 +14,7 @@ export function legacyModelConnections(cfg: BotsJsonNewFormat, env: NodeJS.Proce
     if (globalKey || env[`${prefix}_MODEL`] || env[`${prefix}_BASE_URL`] || env.LUCKAGENT_ENGINE === engine) {
       result.push({ source: `env:${engine}`, provider: engine, name: `${p.displayName}（旧全局配置）`, baseUrl, model, apiKey: globalKey });
     }
-    for (const b of cfg.feishuBots || []) {
+    for (const b of allBotJsonEntries(cfg)) {
       const block = b[engine];
       if (!block || !Object.keys(block).length) continue;
       result.push({ source: `bot:${b.name}:${engine}`, provider: engine, name: `${p.displayName}（${b.name} 旧配置）`,

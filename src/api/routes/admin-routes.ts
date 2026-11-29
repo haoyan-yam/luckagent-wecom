@@ -9,7 +9,8 @@ import * as dotenv from 'dotenv';
 import { execFile } from 'node:child_process';
 import type * as http from 'node:http';
 import { readBotsConfig } from '../bots-config-writer.js';
-import { expandUserPath, ORIGINAL_ENV_KEYS, projectsRoot } from '../../config.js';
+import { allBotJsonEntries, botEntryPlatform, expandUserPath, ORIGINAL_ENV_KEYS, projectsRoot } from '../../config.js';
+import { testWecomCredentials } from '../../wecom/test-connection.js';
 import { appTimezone, HOST_TIMEZONE, resolveAppTimezone, utcOffsetLabel } from '../../utils/timezone.js';
 import { COMPAT_PROVIDERS, resolveEngineName } from '../../engines/index.js';
 import { EDITABLE_DEFAULTS, displayDefault, validateDefaultsUpdate, writeEnvUpdates } from '../env-defaults.js';
@@ -265,7 +266,7 @@ async function effectiveConfig(ctx: RouteContext): Promise<Record<string, unknow
     const counts = { deepseek: 0, minimax: 0 };
     try {
       const cfg = ctx.botsConfigPath ? readBotsConfig(ctx.botsConfigPath) : { feishuBots: [] };
-      for (const b of (cfg.feishuBots ?? []) as Array<{ deepseek?: { apiKey?: string }; minimax?: { apiKey?: string } }>) {
+      for (const b of allBotJsonEntries(cfg) as Array<{ deepseek?: { apiKey?: string }; minimax?: { apiKey?: string } }>) {
         if (b?.deepseek?.apiKey) counts.deepseek++;
         if (b?.minimax?.apiKey) counts.minimax++;
       }
@@ -386,7 +387,7 @@ function resolveBotWorkdir(botsConfigPath: string | undefined, botName: string):
   if (!botsConfigPath) return null;
   try {
     const cfg = readBotsConfig(botsConfigPath);
-    const entry = (cfg.feishuBots || []).find((b) => b.name === botName);
+    const entry = allBotJsonEntries(cfg).find((b) => b.name === botName);
     if (!entry?.defaultWorkingDirectory) return null;
     return expandUserPath(entry.defaultWorkingDirectory);
   } catch {
@@ -425,7 +426,7 @@ export async function handleAdminRoutes(
     const bots: Array<{ name: string; workdir: string; skills: SkillInfo[] }> = [];
     try {
       const cfg = botsConfigPath ? readBotsConfig(botsConfigPath) : { feishuBots: [] };
-      for (const b of cfg.feishuBots || []) {
+      for (const b of allBotJsonEntries(cfg)) {
         if (!b.defaultWorkingDirectory) continue;
         const wd = expandUserPath(b.defaultWorkingDirectory);
         bots.push({ name: b.name, workdir: wd, skills: scanSkillsDir(path.join(wd, '.claude', 'skills')) });
@@ -440,7 +441,7 @@ export async function handleAdminRoutes(
     const bots: Array<{ name: string; workdir: string }> = [];
     try {
       const cfg = botsConfigPath ? readBotsConfig(botsConfigPath) : { feishuBots: [] };
-      for (const b of cfg.feishuBots || []) {
+      for (const b of allBotJsonEntries(cfg)) {
         if (b.defaultWorkingDirectory) bots.push({ name: b.name, workdir: physicalCwd(expandUserPath(b.defaultWorkingDirectory)) });
       }
     } catch { /* bots.json unreadable — no attribution possible */ }
@@ -489,7 +490,7 @@ export async function handleAdminRoutes(
     const bots: Array<{ name: string; workdir: string } & ReturnType<typeof readBotMemory>> = [];
     try {
       const cfg = botsConfigPath ? readBotsConfig(botsConfigPath) : { feishuBots: [] };
-      for (const b of cfg.feishuBots || []) {
+      for (const b of allBotJsonEntries(cfg)) {
         if (!b.defaultWorkingDirectory) continue;
         const wd = expandUserPath(b.defaultWorkingDirectory);
         const memDir = memoryDirCandidates(wd).find((d) => fs.existsSync(d)) ?? null;
@@ -506,7 +507,7 @@ export async function handleAdminRoutes(
     const dirs: Array<{ bot: string; memDir: string }> = [];
     try {
       const cfg = botsConfigPath ? readBotsConfig(botsConfigPath) : { feishuBots: [] };
-      for (const b of cfg.feishuBots || []) {
+      for (const b of allBotJsonEntries(cfg)) {
         if (!b.defaultWorkingDirectory) continue;
         const wd = expandUserPath(b.defaultWorkingDirectory);
         bots.push({ name: b.name, workdir: physicalCwd(wd) });
@@ -526,7 +527,7 @@ export async function handleAdminRoutes(
     const dirs: Array<{ bot: string; memDir: string }> = [];
     try {
       const cfg = botsConfigPath ? readBotsConfig(botsConfigPath) : { feishuBots: [] };
-      for (const b of cfg.feishuBots || []) {
+      for (const b of allBotJsonEntries(cfg)) {
         if (!b.defaultWorkingDirectory || (onlyBot && b.name !== onlyBot)) continue;
         const memDir = memoryDirCandidates(expandUserPath(b.defaultWorkingDirectory)).find((d) => fs.existsSync(d));
         if (memDir) dirs.push({ bot: b.name, memDir });
@@ -568,7 +569,7 @@ export async function handleAdminRoutes(
     let cfgBots: Array<{ name: string; workdir: string }> = [];
     try {
       const cfg = botsConfigPath ? readBotsConfig(botsConfigPath) : { feishuBots: [] };
-      cfgBots = (cfg.feishuBots || [])
+      cfgBots = allBotJsonEntries(cfg)
         .filter((b) => b.defaultWorkingDirectory)
         .map((b) => ({ name: b.name, workdir: expandUserPath(b.defaultWorkingDirectory!) }));
     } catch { /* bots.json unreadable */ }
@@ -619,7 +620,7 @@ export async function handleAdminRoutes(
     let cfgBots: Array<{ name: string; workdir: string }> = [];
     try {
       const cfg = botsConfigPath ? readBotsConfig(botsConfigPath) : { feishuBots: [] };
-      cfgBots = (cfg.feishuBots || [])
+      cfgBots = allBotJsonEntries(cfg)
         .filter((b) => b.defaultWorkingDirectory)
         .map((b) => ({ name: b.name, workdir: expandUserPath(b.defaultWorkingDirectory!) }));
     } catch { /* bots.json unreadable — attention limited to activity-based items */ }
@@ -627,8 +628,9 @@ export async function handleAdminRoutes(
     // Group summaries: group lists come from Feishu (slow) → cached 5 min per bot.
     const chatsByBot: Record<string, Array<{ chatId: string; name: string }>> = {};
     const summaryUnknownBots: string[] = [];
+    // Group summaries read Feishu group history — WeCom bots can't, so skip them.
     await Promise.all(
-      cfgBots.map(async ({ name }) => {
+      cfgBots.filter(({ name }) => registry.get(name)?.platform !== 'wecom').map(async ({ name }) => {
         const chats = await cachedBotChats(name, registry.get(name)?.feishuClient);
         if (chats) chatsByBot[name] = chats;
         else summaryUnknownBots.push(name);
@@ -679,14 +681,15 @@ export async function handleAdminRoutes(
     const toMb = (b: number) => Math.round((b / 1024 / 1024) * 10) / 10;
 
     // Configured entries vs running registry — the diff is the failed set.
-    let configured: Array<{ name: string; engine: string; connectionName: string; workDir: string | null }> = [];
+    let configured: Array<{ name: string; platform: 'feishu' | 'wecom'; engine: string; connectionName: string; workDir: string | null }> = [];
     let configDirty = false;
     let configError: string | null = null;
     if (botsConfigPath) {
       try {
         const cfg = readBotsConfig(botsConfigPath);
-        configured = (cfg.feishuBots || []).map((b) => ({
+        configured = allBotJsonEntries(cfg).map((b) => ({
           name: b.name,
+          platform: botEntryPlatform(b),
           engine: (b as { engine?: string }).engine || 'claude',
           connectionName: selectedModelConnection(b, cfg) === 'local' ? '本机 Claude 登录' : cfg.modelConnections?.find(c => c.id === selectedModelConnection(b, cfg))?.name || '兼容旧配置',
           workDir: b.defaultWorkingDirectory || null,
@@ -723,6 +726,9 @@ export async function handleAdminRoutes(
       const totals = bot ? bot.bridge.costTracker.getStats().byBot[c.name] : undefined;
       return {
         name: c.name,
+        platform: c.platform,
+        // WeCom: long-connection state (a running bot can still be disconnected)
+        ...(bot?.wecom ? { connected: bot.wecom.isConnected() } : {}),
         engine: bot ? resolveEngineName(bot.config) : c.engine,
         connectionName: bot ? (bot.config.claude.connection === 'local' ? '本机 Claude 登录' : bot.config.claude.connection?.name || '兼容旧配置') : c.connectionName,
         // effective default model (bots.json → .env default); null on claude = follow the plan
@@ -923,6 +929,66 @@ export async function handleAdminRoutes(
   }
 
   // GET /admin/api/feishu/chats?bot=<name> — groups the bot is a member of
+  // POST /admin/api/wecom/test-connection — {botId, secret} or {botName}
+  if (method === 'POST' && url === '/admin/api/wecom/test-connection') {
+    const body = await parseJsonBody(req);
+    let botId = typeof body.botId === 'string' ? body.botId.trim() : '';
+    let secret = typeof body.secret === 'string' ? body.secret.trim() : '';
+    let wsUrl = typeof body.wsUrl === 'string' ? body.wsUrl.trim() : '';
+    const botName = typeof body.botName === 'string' ? body.botName.trim() : '';
+
+    if (botName && (!botId || !secret)) {
+      // A running bot already holds the long connection. Opening a second one
+      // with the same credentials could kick it offline, so report its live
+      // state instead of re-authenticating.
+      const running = registry.get(botName);
+      if (running?.wecom) {
+        const connected = running.wecom.isConnected();
+        jsonResponse(res, 200, { ok: connected, msg: connected ? '运行中，长连接已建立' : '运行中，但长连接已断开（正在重连，见运行日志）' });
+        return true;
+      }
+      if (!botsConfigPath) {
+        jsonResponse(res, 400, { error: 'BOTS_CONFIG not set' });
+        return true;
+      }
+      const entry = readBotsConfig(botsConfigPath).wecomBots?.find((b) => b.name === botName);
+      if (!entry) {
+        jsonResponse(res, 404, { error: `WeCom bot not found: ${botName}` });
+        return true;
+      }
+      botId = entry.wecomBotId;
+      secret = entry.wecomSecret;
+      wsUrl = wsUrl || entry.wecomWsUrl || '';
+    }
+    if (!botId || !secret) {
+      jsonResponse(res, 400, { error: 'Provide botId + secret, or botName' });
+      return true;
+    }
+    // Refuse to test credentials a running bot is using (same reason as above).
+    const inUse = registry.listRegistered().find((b) => b.platform === 'wecom' && (b.config as { wecom?: { botId?: string } }).wecom?.botId === botId);
+    if (inUse) {
+      const connected = inUse.wecom?.isConnected() ?? false;
+      jsonResponse(res, 200, { ok: connected, msg: `该 BotID 正被运行中的「${inUse.name}」使用${connected ? '，长连接正常' : '，但长连接已断开'}` });
+      return true;
+    }
+    jsonResponse(res, 200, await testWecomCredentials({ botId, secret, ...(wsUrl ? { wsUrl } : {}) }));
+    return true;
+  }
+
+  // GET /admin/api/wecom/chats?bot=<name> — conversations the bot has seen
+  // (WeCom has no "list my groups" API, so this is built from inbound traffic).
+  if (method === 'GET' && url.startsWith('/admin/api/wecom/chats')) {
+    const parsed = new URL(url, `http://${req.headers.host || 'localhost'}`);
+    const botName = parsed.searchParams.get('bot') || '';
+    const bot = registry.get(botName);
+    if (!bot?.wecom) {
+      jsonResponse(res, 404, { error: bot ? 'not a WeCom bot' : `Bot not running: ${botName}` });
+      return true;
+    }
+    jsonResponse(res, 200, { chats: bot.wecom.knownChats() });
+    return true;
+  }
+
   if (method === 'GET' && url.startsWith('/admin/api/feishu/chats')) {
     const parsed = new URL(url, `http://${req.headers.host || 'localhost'}`);
     const botName = parsed.searchParams.get('bot') || '';
